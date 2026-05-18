@@ -242,6 +242,9 @@ try:
                                         / elapsed
                                     ) * 60.0
 
+                                    if -10 < latest_vertical_speed < 10:
+                                        latest_vertical_speed = 0
+
                             previous_altitude_ft = current_altitude_ft
                             previous_altitude_time = current_time
 
