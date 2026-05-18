@@ -83,7 +83,7 @@ def print_status(volanta_status, psx_data):
     )
 
 
-def parse_qs121(line, groundspeed, altitude_agl_ft, vertical_speed, squawk):
+def parse_qs121(line, groundspeed, altitude_agl_ft, vertical_speed, squawk, on_ground):
     if not line.startswith("Qs121="):
         return None
 
@@ -112,7 +112,7 @@ def parse_qs121(line, groundspeed, altitude_agl_ft, vertical_speed, squawk):
         "squawk": squawk,
         "pitch": pitch_deg,
         "bank": bank_deg,
-        "onGround": altitude_agl_ft < 5
+        "onGround": on_ground
     }
 
 
@@ -169,6 +169,7 @@ try:
     latest_altitude_agl = 0
     latest_vertical_speed = 0
     latest_squawk = "0000"
+    latest_on_ground = 0
 
     previous_altitude_ft = None
     previous_altitude_time = None
@@ -225,6 +226,17 @@ try:
 
                     continue
 
+                if line.startswith("Qs488="):
+                    values = line.split("=", 1)[1].split(";")
+
+                    if len(values) >= 3:
+                        try:
+                            latest_on_ground = int(values[2]) > 0
+                        except ValueError:
+                            pass
+
+                    continue
+
                 if line.startswith("Qs121="):
                     values = line.strip().split("=", 1)[1].split(";")
 
@@ -253,7 +265,8 @@ try:
                     latest_groundspeed,
                     latest_altitude_agl,
                     latest_vertical_speed,
-                    latest_squawk
+                    latest_squawk,
+                    latest_on_ground
                 )
 
                 if parsed:
