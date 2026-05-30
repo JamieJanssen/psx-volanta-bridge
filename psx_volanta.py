@@ -35,10 +35,10 @@ VOLANTA_PORT = 6746
 PSX_HOST = args.psx
 PSX_PORT = args.psxport
 
-VERSION = "0.9a"
+VERSION = "0.9b"
 
-SEND_INTERVAL = 2.0
-PRINT_INTERVAL = 1.0
+SEND_INTERVAL = 3.0
+PRINT_INTERVAL = 10.5
 
 
 def print_header():
@@ -190,8 +190,8 @@ def parse_qs121(
     bank_deg = round(math.degrees(int(values[1]) / 100000.0), 1)
     heading_deg = round(math.degrees(float(values[2])) % 360.0, 1)
     altitude_ft = round(int(values[3]) / 1000.0, 1)
-    latitude_deg = math.degrees(float(values[5]))
-    longitude_deg = math.degrees(float(values[6]))
+    latitude_deg = round(math.degrees(float(values[5])),6)
+    longitude_deg = round(math.degrees(float(values[6])),6)
 
     return {
         "latitude": latitude_deg,
@@ -210,28 +210,28 @@ def parse_qs121(
 
 def build_volanta_position(psx_data):
     return {
-        "data": {
-            "latitude": psx_data["latitude"],
-            "longitude": psx_data["longitude"],
-            "altitudeAmsl": psx_data["altitudeAmsl"],
-            "altitudeAgl": psx_data["altitudeAgl"],
-            "headingTrue": psx_data["headingTrue"],
-            "groundSpeed": psx_data["groundSpeed"],
-            "verticalSpeed": psx_data["verticalSpeed"],
-            "transponder": psx_data["squawk"],
-            "pitch": psx_data["pitch"],
-            "bank": psx_data["bank"],
-            "onGround": psx_data["onGround"],
-            "slew": False,
-            "inReplayMode": False,
-            "paused": False,
-            "enginesRunning": engines_running,
-            "simAbbreviation": "msfs",
-            "simVersion": "1.39.9.0"
-        },
-        "name": "POSITION_UPDATE",
-        "type": "STREAM"
-    }
+            "type": "STREAM",
+            "name": "POSITION_UPDATE",
+            "data": {
+                "altitudeAmsl": psx_data["altitudeAmsl"],
+                "altitudeAgl": psx_data["altitudeAgl"],
+                "latitude": psx_data["latitude"],
+                "longitude": psx_data["longitude"],
+                "pitch": psx_data["pitch"],
+                "bank": psx_data["bank"],
+                "headingTrue": psx_data["headingTrue"],
+                "groundSpeed": psx_data["groundSpeed"],
+                "verticalSpeed": psx_data["verticalSpeed"],
+                "transponder": psx_data["squawk"],
+                "onGround": psx_data["onGround"],
+                "slew": False,
+                "paused": False,
+                "inReplayMode": False,
+                "enginesRunning": engines_running,
+                "simAbbreviation": "msfs",
+                "simVersion": "1.39.9.0"
+                    }
+            }
 
 
 def build_volanta_landing_event(
@@ -400,9 +400,13 @@ try:
 
                         if engine_state == "LLLL":
                             engines_running = True
+                            SEND_INTERVAL =  3.0
+                            PRINT_INTERVAL = 1.5
 
                         elif engine_state == "xxxx":
                             engines_running = False
+                            SEND_INTERVAL = 10.0
+                            PRINT_INTERVAL = 5.0
 
                     except (ValueError, IndexError):
                         pass
@@ -557,13 +561,13 @@ try:
 
                                 if elapsed > 0:
 
-                                    latest_vertical_speed = (
+                                    latest_vertical_speed = round((
                                         (
                                             current_altitude_ft
                                             - previous_altitude_ft
                                         )
                                         / elapsed
-                                    ) * 60.0
+                                    ) * 60.0,1)
 
                                     if (
                                         -10
@@ -605,6 +609,15 @@ try:
             )
             
             send_to_volanta(position_update)
+            
+            #DEBUG
+            #json_message = json.dumps(
+            #    position_update,
+            #    separators=(",", ":")
+            #)
+            #
+            #print(json_message)
+            #DEBUG END
 
             volanta_status = (
                 "Position update sent to Volanta..."
