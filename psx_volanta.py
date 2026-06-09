@@ -4,41 +4,68 @@ import time
 import math
 import socket
 import select
-import argparse
+import configparser
+import subprocess
 
-parser = argparse.ArgumentParser()
+try:
+    import winreg
+except ImportError:
+    winreg = None
 
-parser.add_argument(
-    "-psx",
-    default="127.0.0.1",
-    help="PSX IP address"
-)
+CONFIG_FILE = "psx_volanta.ini"
 
-parser.add_argument(
-    "-psxport",
-    type=int,
-    default=10747,
-    help="PSX TCP port"
-)
+DEFAULT_CONFIG = """[PSX]
+host = 127.0.0.1
+port = 10747
 
-parser.add_argument(
-    "-volanta",
-    default="127.0.0.1",
-    help="Volanta IP address"
-)
+[VOLANTA]
+host = 127.0.0.1
+"""
 
-args = parser.parse_args()
 
-VOLANTA_HOST = args.volanta
+def load_config():
+    if not os.path.exists(CONFIG_FILE):
+        with open(CONFIG_FILE, "w", encoding="utf-8") as f:
+            f.write(DEFAULT_CONFIG)
+
+    cfg = configparser.ConfigParser()
+    cfg.read(CONFIG_FILE, encoding="utf-8")
+
+    psx_host = cfg.get(
+        "PSX",
+        "host",
+        fallback="127.0.0.1"
+    )
+
+    psx_port = cfg.getint(
+        "PSX",
+        "port",
+        fallback=10747
+    )
+
+    volanta_host = cfg.get(
+        "VOLANTA",
+        "host",
+        fallback="127.0.0.1"
+    )
+
+    return psx_host, psx_port, volanta_host
+
+
+PSX_HOST, PSX_PORT, VOLANTA_HOST = load_config()
+
+# Volanta uses a fixed local TCP port.
 VOLANTA_PORT = 6746
 
-PSX_HOST = args.psx
-PSX_PORT = args.psxport
+VERSION = "1.0"
 
-VERSION = "0.9b"
+SEND_INTERVAL = 2.0
 
-SEND_INTERVAL = 3.0
-PRINT_INTERVAL = 10.5
+ANSI_GREEN = "\033[92m"
+ANSI_RESET = "\033[0m"
+
+if os.name == "nt":
+    os.system("")
 
 
 def print_header():
@@ -52,7 +79,6 @@ def print_header():
 
 os.system("cls" if os.name == "nt" else "clear")
 print_header()
-print("Initializing network connections...\n")
 
 
 def send_json(sock, payload):
@@ -66,17 +92,119 @@ def send_json(sock, payload):
         return False
 
 
+CONNECTION_STATUS = {
+    "PSX": False,
+    "Volanta": False
+}
+
+
+def clear_screen():
+    os.system("cls" if os.name == "nt" else "clear")
+
+
+def print_connected(name):
+    print(f"[{name}] {ANSI_GREEN}Connected{ANSI_RESET}", flush=True)
+
+
+def render_connection_screen():
+    clear_screen()
+    print_header()
+
+    if CONNECTION_STATUS["PSX"]:
+        print_connected("PSX")
+
+    if CONNECTION_STATUS["Volanta"]:
+        print_connected("Volanta")
+
+
+def is_tcp_port_open(host, port, timeout=1.0):
+    sock = None
+
+    try:
+        sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        sock.settimeout(timeout)
+        sock.connect((host, port))
+        return True
+
+    except OSError:
+        return False
+
+    finally:
+        try:
+            if sock:
+                sock.close()
+        except Exception:
+            pass
+
+
+def get_volanta_exe_from_registry():
+    if os.name != "nt" or winreg is None:
+        return None
+
+    key_path = (
+        r"Software\Microsoft\Windows\CurrentVersion\Uninstall"
+        r"\796ea1b6-958a-57f0-828f-ddc0351d9ae7"
+    )
+
+    try:
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, key_path) as key:
+            uninstall_string, _ = winreg.QueryValueEx(
+                key,
+                "UninstallString"
+            )
+
+        uninstall_string = uninstall_string.strip()
+        marker = "Uninstall Volanta.exe"
+
+        if marker not in uninstall_string:
+            return None
+
+        base_path = uninstall_string.split(marker, 1)[0].strip().strip('"')
+        volanta_exe = os.path.join(base_path, "Volanta.exe")
+
+        if os.path.isfile(volanta_exe):
+            return volanta_exe
+
+    except OSError:
+        return None
+
+    return None
+
+
+def start_volanta_if_needed():
+    if is_tcp_port_open(VOLANTA_HOST, VOLANTA_PORT):
+        return
+
+    volanta_exe = get_volanta_exe_from_registry()
+
+    if not volanta_exe:
+        return
+
+    try:
+        subprocess.Popen(
+            [volanta_exe],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            close_fds=True
+        )
+
+        # Give Volanta some time to open its local TCP server.
+        time.sleep(5)
+
+    except OSError:
+        pass
+
+
 def connect_with_retry(host, port, name):
     while True:
         sock = None
 
         try:
-            print(f"Connecting to {name} on {host}:{port}...")
-
             sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
             sock.connect((host, port))
 
-            print(f"Connected to {name}")
+            CONNECTION_STATUS[name] = True
+            render_connection_screen()
 
             return sock
 
@@ -91,9 +219,8 @@ def connect_with_retry(host, port, name):
 
             raise
 
-        except (ConnectionRefusedError, OSError) as e:
-            print(f"{name} not available: {e}")
-            print("Retrying in 5 seconds...\n")
+        except (ConnectionRefusedError, OSError):
+            print(f"[{name}] Retry connection...")
 
             try:
                 if sock:
@@ -106,6 +233,7 @@ def connect_with_retry(host, port, name):
             except KeyboardInterrupt:
                 print("\nStopping during connection retry...")
                 raise
+
 
 def read_initial_qs0(sock, timeout=2.0):
     sock.setblocking(False)
@@ -133,40 +261,56 @@ def read_initial_qs0(sock, timeout=2.0):
 
     return ""
 
-def print_status(volanta_status, psx_data):
-    os.system("cls" if os.name == "nt" else "clear")
 
-    print_header()
+def send_psx_startup_commands(sock):
+    # Identify to PSX and request the values this bridge needs.
+    sock.sendall(b"clientName=PSX Volanta Bridge\n")
+    sock.sendall(b"demand=Qi271\n")
+    sock.sendall(b"demand=Qi219\n")
+    sock.sendall(b"demand=Qs483\n")
+    sock.sendall(b"demand=Qs481\n")
+    sock.setblocking(False)
 
-    print(volanta_status)
 
-    print(
-        f"LAT {psx_data['latitude']:.6f}  "
-        f"LON {psx_data['longitude']:.6f}  "
-        f"HDG {psx_data['headingTrue']:.1f}  "
-        f"ALT {psx_data['altitudeAmsl']:.0f} ft"
+def reconnect_psx():
+    global psx
+    global psx_buffer
+    global previous_altitude_ft
+    global previous_altitude_time
+    global latest_tail_number
+
+    CONNECTION_STATUS["PSX"] = False
+
+    try:
+        psx.close()
+    except Exception:
+        pass
+
+    print("[PSX] Retry connection...")
+
+    psx = connect_with_retry(
+        PSX_HOST,
+        PSX_PORT,
+        "PSX"
     )
 
-    print(
-        f"AGL {psx_data['altitudeAgl']:.0f} ft  "
-        f"GS {psx_data['groundSpeed']} kt  "
-        f"VS {psx_data['verticalSpeed']:+.0f} fpm  "
-        f"Sqwk {psx_data['squawk']}  "
-        f"onGnd {psx_data['onGround']}",
-        flush=True
-    )
-    print(
-        f"Registration "
-        f"{latest_tail_number}  "
-        f"Engines running "
-        f"{engines_running}",
-        flush=True
-)
-    print(
-        f"Landing rate "
-        f"{latest_main_wheel_rate} fpm",
-        flush=True
-    )
+    new_tail_number = read_initial_qs0(psx)
+
+    if new_tail_number:
+        latest_tail_number = new_tail_number
+
+    send_psx_startup_commands(psx)
+
+    psx_buffer = ""
+    previous_altitude_ft = None
+    previous_altitude_time = None
+
+    if latest_tail_number:
+        send_to_volanta(
+            build_volanta_aircraft_update(latest_tail_number)
+        )
+
+    return psx
 
 
 def parse_qs121(
@@ -190,8 +334,8 @@ def parse_qs121(
     bank_deg = round(math.degrees(int(values[1]) / 100000.0), 1)
     heading_deg = round(math.degrees(float(values[2])) % 360.0, 1)
     altitude_ft = round(int(values[3]) / 1000.0, 1)
-    latitude_deg = round(math.degrees(float(values[5])),6)
-    longitude_deg = round(math.degrees(float(values[6])),6)
+    latitude_deg = math.degrees(float(values[5]))
+    longitude_deg = math.degrees(float(values[6]))
 
     return {
         "latitude": latitude_deg,
@@ -210,28 +354,28 @@ def parse_qs121(
 
 def build_volanta_position(psx_data):
     return {
-            "type": "STREAM",
-            "name": "POSITION_UPDATE",
-            "data": {
-                "altitudeAmsl": psx_data["altitudeAmsl"],
-                "altitudeAgl": psx_data["altitudeAgl"],
-                "latitude": psx_data["latitude"],
-                "longitude": psx_data["longitude"],
-                "pitch": psx_data["pitch"],
-                "bank": psx_data["bank"],
-                "headingTrue": psx_data["headingTrue"],
-                "groundSpeed": psx_data["groundSpeed"],
-                "verticalSpeed": psx_data["verticalSpeed"],
-                "transponder": psx_data["squawk"],
-                "onGround": psx_data["onGround"],
-                "slew": False,
-                "paused": False,
-                "inReplayMode": False,
-                "enginesRunning": engines_running,
-                "simAbbreviation": "msfs",
-                "simVersion": "1.39.9.0"
-                    }
-            }
+        "data": {
+            "latitude": psx_data["latitude"],
+            "longitude": psx_data["longitude"],
+            "altitudeAmsl": psx_data["altitudeAmsl"],
+            "altitudeAgl": psx_data["altitudeAgl"],
+            "headingTrue": psx_data["headingTrue"],
+            "groundSpeed": psx_data["groundSpeed"],
+            "verticalSpeed": psx_data["verticalSpeed"],
+            "transponder": psx_data["squawk"],
+            "pitch": psx_data["pitch"],
+            "bank": psx_data["bank"],
+            "onGround": psx_data["onGround"],
+            "slew": False,
+            "inReplayMode": False,
+            "paused": False,
+            "enginesRunning": engines_running,
+            "simAbbreviation": "msfs",
+            "simVersion": "1.39.9.0"
+        },
+        "name": "POSITION_UPDATE",
+        "type": "STREAM"
+    }
 
 
 def build_volanta_landing_event(
@@ -279,14 +423,12 @@ get_configuration = {
 
 def send_to_volanta(payload):
     global volanta
-    global volanta_status
-    global volanta_status_until
 
     if send_json(volanta, payload):
         return True
 
-    volanta_status = "Volanta disconnected. Reconnecting..."
-    volanta_status_until = time.time() + 3
+
+    CONNECTION_STATUS["Volanta"] = False
 
     try:
         volanta.close()
@@ -315,8 +457,10 @@ try:
     psx = connect_with_retry(PSX_HOST, PSX_PORT, "PSX")
     latest_tail_number = read_initial_qs0(psx)
 
-    #Identify to PSX
-    psx.sendall(b"clientName=PSX Volanta Bridge\n")
+    send_psx_startup_commands(psx)
+
+    # Start Volanta automatically if it is not already running.
+    start_volanta_if_needed()
 
     #Connection start Volanta
     volanta = connect_with_retry(VOLANTA_HOST, VOLANTA_PORT, "Volanta")
@@ -325,13 +469,6 @@ except KeyboardInterrupt:
     raise SystemExit
     
 try:
-    psx.sendall(b"demand=Qi271\n")
-    psx.sendall(b"demand=Qi219\n")
-    psx.sendall(b"demand=Qs483\n")
-    psx.sendall(b"demand=Qs481\n")
-
-    psx.setblocking(False)
-
     send_to_volanta(get_configuration)
     time.sleep(1.0)
 
@@ -363,27 +500,30 @@ try:
 
     psx_buffer = ""
 
-    volanta_status = "Idle..."
-    volanta_status_until = 0
-
     last_send_time = 0
-    last_psx_print = 0
 
     while True:
         now = time.time()
 
-        if volanta_status_until and now >= volanta_status_until:
-            volanta_status = "Idle..."
-            volanta_status_until = 0
 
-        readable, _, _ = select.select([psx], [], [], 0.1)
+        try:
+            readable, _, _ = select.select([psx], [], [], 0.1)
+
+        except (OSError, ValueError):
+            reconnect_psx()
+            continue
 
         if psx in readable:
-            data = psx.recv(4096)
+            try:
+                data = psx.recv(4096)
+
+            except (ConnectionResetError, ConnectionAbortedError, OSError):
+                reconnect_psx()
+                continue
 
             if not data:
-                print("\nPSX disconnected")
-                break
+                reconnect_psx()
+                continue
 
             psx_buffer += data.decode("utf-8", errors="ignore")
 
@@ -400,13 +540,9 @@ try:
 
                         if engine_state == "LLLL":
                             engines_running = True
-                            SEND_INTERVAL =  3.0
-                            PRINT_INTERVAL = 1.5
 
                         elif engine_state == "xxxx":
                             engines_running = False
-                            SEND_INTERVAL = 10.0
-                            PRINT_INTERVAL = 5.0
 
                     except (ValueError, IndexError):
                         pass
@@ -501,14 +637,6 @@ try:
 
                                 send_to_volanta(landing_event)
 
-                                volanta_status = (
-                                    f"Landing event sent "
-                                    f"{latest_main_wheel_rate} fpm"
-                                )
-
-                                volanta_status_until = (
-                                    time.time() + 3
-                                )
 
                                 landing_event_sent = True
                                 landing_event_armed = False
@@ -561,13 +689,13 @@ try:
 
                                 if elapsed > 0:
 
-                                    latest_vertical_speed = round((
+                                    latest_vertical_speed = (
                                         (
                                             current_altitude_ft
                                             - previous_altitude_ft
                                         )
                                         / elapsed
-                                    ) * 60.0,1)
+                                    ) * 60.0
 
                                     if (
                                         -10
@@ -609,35 +737,10 @@ try:
             )
             
             send_to_volanta(position_update)
-            
-            #DEBUG
-            #json_message = json.dumps(
-            #    position_update,
-            #    separators=(",", ":")
-            #)
-            #
-            #print(json_message)
-            #DEBUG END
 
-            volanta_status = (
-                "Position update sent to Volanta..."
-            )
-
-            volanta_status_until = now + 1
 
             last_send_time = now
 
-        if (
-            latest_psx_data
-            and now - last_psx_print >= PRINT_INTERVAL
-        ):
-
-            print_status(
-                volanta_status,
-                latest_psx_data
-            )
-
-            last_psx_print = now
 
 except KeyboardInterrupt:
     print("\n\nStopping...")
