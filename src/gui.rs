@@ -33,7 +33,7 @@ fn read_ini()->std::io::Result<String> {
     let path=ini();
     match std::fs::read_to_string(&path) {
         Err(e) if e.kind()==ErrorKind::NotFound=>{
-            for name in ["PSX-Volanta-Bridge-Windows-x64.ini","psx_volanta_bridge.ini"] {
+            for name in ["PSX-Volanta-Bridge-Windows-x64.ini","psx_volanta_bridge.ini","psx_volanta.ini"] {
                 let legacy=path.with_file_name(name);
                 if let Ok(contents)=std::fs::read_to_string(&legacy) {
                     // Preserve existing settings even if migration fails (e.g. read-only directory).
@@ -48,23 +48,34 @@ fn read_ini()->std::io::Result<String> {
 }
 fn load()->Config {
     let mut c=Config::default();
+    let mut section=String::new();
     if let Ok(s)=read_ini() {
-        for line in s.lines() {if let Some((k,v))=line.split_once('='){
-            let v=v.trim();match k.trim().to_ascii_lowercase().as_str(){
-                "host" if !v.is_empty()=>c.host=v.into(),
-                "port"=>if let Ok(n)=v.parse::<u16>(){if n!=0{c.port=n}},
-                "volanta_host"=>if !v.is_empty(){c.volanta_host=v.into()},
-                "start_minimized"=>c.minimized=matches!(v,"true"|"1"),
-                "checkforupdates"=>c.updates=!matches!(v.to_ascii_lowercase().as_str(),"false"|"0"),
-                "skipversion"=>c.skipped=v.into(),
-                "x"=>c.x=v.parse().ok(),
-                "y"=>c.y=v.parse().ok(),_=>{}
+        for line in s.lines() {
+            let line=line.trim();
+            if line.starts_with('[')&&line.ends_with(']'){
+                section=line[1..line.len()-1].to_ascii_lowercase();
+                continue;
             }
-        }}
-    } c
+            if let Some((k,v))=line.split_once('='){
+                let v=v.trim();let key=k.trim().to_ascii_lowercase();
+                match (section.as_str(),key.as_str()){
+                    ("psx","host") if !v.is_empty()=>c.host=v.into(),
+                    ("psx","port")=>if let Ok(n)=v.parse::<u16>(){if n!=0{c.port=n}},
+                    ("volanta","host"|"volanta_host") if !v.is_empty()=>c.volanta_host=v.into(),
+                    ("window","start_minimized")=>c.minimized=matches!(v,"true"|"1"),
+                    ("updater","checkforupdates")=>c.updates=!matches!(v.to_ascii_lowercase().as_str(),"false"|"0"),
+                    ("updater","skipversion")=>c.skipped=v.into(),
+                    ("window","x")=>c.x=v.parse().ok(),
+                    ("window","y")=>c.y=v.parse().ok(),
+                    _=>{}
+                }
+            }
+        }
+    }
+    c
 }
 fn save(c:&Config)->std::io::Result<()>{
-    std::fs::write(ini(),format!("[PSX]\nhost={}\nport={}\n\n[VOLANTA]\nvolanta_host={}\n\n[Window]\nstart_minimized={}\nx={}\ny={}\n\n[Updater]\nCheckForUpdates={}\nSkipVersion={}\n",c.host,c.port,c.volanta_host,c.minimized,c.x.map(|n|n.to_string()).unwrap_or_default(),c.y.map(|n|n.to_string()).unwrap_or_default(),c.updates,c.skipped))
+    std::fs::write(ini(),format!("[PSX]\nhost={}\nport={}\n\n[VOLANTA]\nhost={}\n\n[Window]\nstart_minimized={}\nx={}\ny={}\n\n[Updater]\nCheckForUpdates={}\nSkipVersion={}\n",c.host,c.port,c.volanta_host,c.minimized,c.x.map(|n|n.to_string()).unwrap_or_default(),c.y.map(|n|n.to_string()).unwrap_or_default(),c.updates,c.skipped))
 }
 pub(super) type Shared=Arc<Mutex<Model>>;
 pub(super) struct Model {
@@ -188,7 +199,7 @@ unsafe fn persist_position(app:&mut App){
     }
 }
 unsafe fn show(app:&mut App){app.hidden=false;if !app.tray{app.tray=tray(app,NIM_ADD);}ShowWindow(app.hwnd,SW_RESTORE);SetForegroundWindow(app.hwnd);}
-unsafe fn about(app:&App){msg(app.hwnd,&format!("PSX Volanta Bridge\nVersion {VERSION}\n\nDeveloped by Jamie Janssen\nWritten in Rust\n\nhttps://github.com/JamieJanssen/PSX-Volanta-Bridge-v2\n© 2026 Jamie Janssen"));}
+unsafe fn about(app:&App){msg(app.hwnd,&format!("PSX Volanta Bridge\nVersion {VERSION}\n\nDeveloped by Jamie Janssen\nWritten in Rust\n\nhttps://github.com/JamieJanssen/psx-volanta-bridge\n© 2026 Jamie Janssen"));}
 unsafe fn popup(app:&mut App){
     let menu=CreatePopupMenu();
     for (id,label) in [(SHOW,"Show / Hide"),(SETTINGS,"Settings"),(DEBUG,"Debug"),(ABOUT,"About"),(EXIT,"Exit")]{
