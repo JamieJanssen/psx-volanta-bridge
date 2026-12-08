@@ -165,7 +165,8 @@ fn try_start_volanta(host:&str) {
     let hkcu=RegKey::predef(HKEY_CURRENT_USER);
     let path=r"Software\Microsoft\Windows\CurrentVersion\Uninstall\796ea1b6-958a-57f0-828f-ddc0351d9ae7";
     if let Ok(key)=hkcu.open_subkey(path){
-        if let Ok::<String,_>(uninstall)=key.get_value("UninstallString"){
+        let uninstall:Result<String,_>=key.get_value("UninstallString");
+        if let Ok(uninstall)=uninstall{
             let raw=uninstall.trim().trim_matches('"');
             if let Some(base)=raw.split("Uninstall Volanta.exe").next(){
                 let exe=std::path::Path::new(base.trim().trim_matches('"')).join("Volanta.exe");
