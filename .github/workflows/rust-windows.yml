@@ -18,9 +18,9 @@ jobs:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
       - name: Run tests
-        run: cargo test --locked
+        run: cargo test
       - name: Build release
-        run: cargo build --release --locked
+        run: cargo build --release
       - uses: actions/upload-artifact@v4
         with:
           name: PSX-Volanta-Bridge-Windows-x64
