@@ -1,94 +1,74 @@
 # PSX Volanta Bridge
 
-A lightweight Python bridge that streams aircraft position data from **Aerowinx PSX** to **Volanta** over local TCP sockets.
+**Rust Windows beta: 2.0.0-beta.1**
 
-## What it does
+A native Windows companion for Aerowinx PSX and Volanta. This Rust version keeps the **existing Volanta TCP/JSON protocol**, while borrowing the **Windows UI and application behavior** of [PSX Simlink Bridge v2](https://github.com/JamieJanssen/PSX-Simlink-Bridge-v2). It does not use or depend on the SimLink SDK.
 
-* Connects to PSX and subscribes to the required simulator variables.
-* Connects to Volanta's local bridge endpoint.
-* Automatically starts Volanta if it is installed but not already running.
-* Automatically reconnects to PSX after a disconnect or simulator restart.
-* Automatically reconnects to Volanta if the local bridge connection is lost.
-* Parses PSX state updates (position, heading, altitude, groundspeed, squawk, pitch, bank).
-* Calculates vertical speed from altitude changes over time.
-* Synchronizes aircraft registration with Volanta.
-* Reports landing events including touchdown rate and wind data.
-* Sends periodic `POSITION_UPDATE` stream messages to Volanta.
-* Provides a minimal console interface showing only connection status.
+## Build
 
-## Requirements
+Rust 1.85+ with a Windows x64 toolchain:
 
-* Python 3.10+ (recommended)
-* Aerowinx PSX with TCP server enabled
-* Volanta desktop application
-
-Python dependencies are listed in `requirements.txt`.
-
-## Installation
-
-```bash
-python -m venv .venv
-source .venv/bin/activate
-pip install -r requirements.txt
+```powershell
+cargo build --release
 ```
 
-## Usage
+Output: `target\release\PSX-Volanta-Bridge-Windows-x64.exe`.
 
-1. Start PSX.
-2. Run the bridge:
+The app embeds `psx.ico` for the executable, window, and status-badged tray icon. No console is shown on Windows.
 
-```bash
-python psx_volanta.py
-```
+## Windows UI
 
-Volanta will be started automatically if it is installed and not already running.
+- Native dark window: PSX/Volanta connection status, rolling PSX RX and Volanta TX rates
+- Flight data: registration, coordinates, MSL/AGL altitude, true heading, GS, engines running, squawk, last landing rate
+- Settings / Debug / About / Exit
+- Close or minimize to the tray; left-click to restore, right-click for menu
+- Green tray badge if both sockets are connected; orange otherwise
+- Remember last manually moved window position, including multi-monitor coordinates
+- Start minimized or `--headless` (no window/tray icon); single-instance behavior
 
-The bridge will continue retrying until both PSX and Volanta become available.
+## Settings
 
-## Configuration
-
-Configuration is stored in `psx_volanta.ini`.
+The file `PSX-Volanta-Bridge.ini` lives alongside the EXE. Saving Settings creates or updates it. An existing `psx_volanta.ini` can be loaded on first startup.
 
 ```ini
 [PSX]
-host = 127.0.0.1
-port = 10747
+host=127.0.0.1
+port=10747
 
 [VOLANTA]
-host = 127.0.0.1
+host=127.0.0.1
+
+[Window]
+start_minimized=false
+x=
+y=
+
+[Updater]
+CheckForUpdates=true
+SkipVersion=
 ```
 
-The INI file is automatically created with default values if it does not exist.
+Volanta uses fixed TCP port **6746**. PSX defaults to port **10747**.
 
-### Notes
+## Protocol
 
-* Volanta uses a fixed local TCP port (`6746`) and therefore does not require configuration.
-* The bridge identifies the simulator as `msfs` in outgoing payloads because Volanta expects a simulator identifier.
-* Aircraft registration changes are automatically synchronized with Volanta.
-* Landing events are sent using PSX touchdown data.
-* On shutdown (`Ctrl+C`), the bridge attempts to close both connections cleanly.
+Retains the Python v1.0 mappings:
+- `Qs121` latitude, longitude, true heading, pitch, bank, altitude MSL and derived VS.
+- `Qi271` groundspeed; `Qi219` AGL, on-ground threshold (10 ft) and touchdown arming (above 50 ft).
+- `Qs481` engines status, `Qs118` transponder, `Qs483` wind.
+- `Qs0` registration `AIRCRAFT_UPDATE`; `Qs488` `EVENT_LANDING` touchdown-rate reporting.
+- `POSITION_UPDATE` JSON every **2 seconds**. Volanta's simulator identifier stays `msfs` for compatibility.
+- Attempts to start Volanta automatically on Windows when a matching registry installation is found.
+- Reconnects to PSX and Volanta independently.
 
-## Console Output
+## Updates
 
-```text
-===============================================================
-               PSX ↔ Volanta Bridge v1.0
----------------------------------------------------------------
-                 Jamie Janssen © 2026
-===============================================================
+Embeds [PSX-Updater v0.2.0](https://github.com/JamieJanssen/PSX-Updater) as a Rust dependency (no separate executable). Asynchronous GitHub release checks can be disabled completely in Settings. `--headless` disables the checks. If a compatible release is published with the asset name `PSX-Volanta-Bridge-Windows-x64.exe`, a popup offers **Download / Later / Skip version**. Download opens the URL; it does not install automatically.
 
-[PSX] Connected
-[Volanta] Connected
-```
+## CLI options
 
-If either connection is lost, the bridge will automatically retry:
+`-ip HOST` / `--ip HOST`, `-port PORT` / `--port PORT`, `--volanta-host HOST`, `--headless`, `--debug`, `--help`.
 
-```text
-[PSX] Retry connection...
-```
+## Beta status
 
-or
-
-```text
-[Volanta] Retry connection...
-```
+The Rust rewrite has been committed but **has not been compiled or live-tested against PSX/Volanta yet**. Test telemetry, landing reports, and Windows GUI/tray behavior before replacing the Python v1.0 bridge.
