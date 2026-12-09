@@ -194,6 +194,10 @@ fn worker(shared:gui::Shared){
             psx=None;state=State::default();buffer.clear();
         }
         if updated.volanta_host!=config.volanta_host {volanta=None;}
+        // Enabling auto-start takes effect immediately, even after a previous disabled session.
+        if updated.auto_start_volanta && !config.auto_start_volanta {
+            last_launch=Instant::now()-Duration::from_secs(30);
+        }
         config=updated;
         if psx.is_none() && last_retry.elapsed()>=Duration::from_secs(2) {
             last_retry=Instant::now();
@@ -207,7 +211,7 @@ fn worker(shared:gui::Shared){
                 Err(e)=>{log(&shared,format!("[PSX] Connection retry: {e}"))}
             }
         }
-        if volanta.is_none() && last_launch.elapsed()>=Duration::from_secs(15){
+        if config.auto_start_volanta && volanta.is_none() && last_launch.elapsed()>=Duration::from_secs(15){
             last_launch=Instant::now();
             try_start_volanta(&config.volanta_host);
         }
