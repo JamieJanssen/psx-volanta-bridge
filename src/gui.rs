@@ -231,8 +231,9 @@ unsafe fn settings(app:&mut App){
     ShowWindow(h,SW_SHOW);SetForegroundWindow(h);
 }
 unsafe fn show_update(app:&mut App,u:psx_updater::Update){
-    let h=CreateWindowExW(WS_EX_TOOLWINDOW,w("JamieJets.PSXVolantaBridge.Dialog").as_ptr(),w("Update available").as_ptr(),WS_CAPTION|WS_SYSMENU,CW_USEDEFAULT,CW_USEDEFAULT,400,225,app.hwnd,0,GetModuleHandleW(null()),null());
+    let h=CreateWindowExW(WS_EX_TOOLWINDOW,w("JamieJets.PSXVolantaBridge.Dialog").as_ptr(),w("Update available").as_ptr(),WS_CAPTION|WS_SYSMENU,CW_USEDEFAULT,CW_USEDEFAULT,400,225,if app.headless{0}else{app.hwnd},0,GetModuleHandleW(null()),null());
     if h==0{return}
+    if app.headless {SetWindowLongPtrW(h,GWLP_USERDATA,(app as *mut App) as isize);}
     app.update_dialog=h;
     child(h,"STATIC","A new version of PSX Volanta Bridge is available.",0,15,15,360,24,0,app.font);
     child(h,"STATIC",&format!("Installed: {VERSION}"),0,15,48,360,24,0,app.font);
@@ -251,7 +252,10 @@ unsafe fn debug(app:&mut App){
     app.debug_text.clear();ShowWindow(h,SW_SHOW);SetForegroundWindow(h);
 }
 unsafe extern "system" fn dialog_proc(h:HWND,msgid:u32,wp:WPARAM,lp:LPARAM)->LRESULT{
-    let owner=GetWindow(h,GW_OWNER);let p=GetWindowLongPtrW(owner,GWLP_USERDATA) as *mut App;
+    let owner=GetWindow(h,GW_OWNER);
+    // Headless update dialogs have no owner; store App directly on the dialog.
+    let p=if owner!=0 {GetWindowLongPtrW(owner,GWLP_USERDATA) as *mut App}
+        else {GetWindowLongPtrW(h,GWLP_USERDATA) as *mut App};
     if p.is_null(){return DefWindowProcW(h,msgid,wp,lp)}
     let app=&mut *p;
     match msgid{
@@ -262,7 +266,7 @@ unsafe extern "system" fn dialog_proc(h:HWND,msgid:u32,wp:WPARAM,lp:LPARAM)->LRE
                     if let Ok(port)=port{if !host.is_empty()&&!host.contains(['\r','\n'])&&!volanta_host.is_empty()&&!volanta_host.contains(['\r','\n'])&&port!=0{
                         let (skipped,x,y)={let m=app.shared.lock().unwrap();(m.config.skipped.clone(),m.config.x,m.config.y)};
                         let c=Config{host,port,volanta_host,minimized:SendMessageW(app.edit[3],0x00f0,0,0)==1,updates:SendMessageW(app.edit[4],0x00f0,0,0)==1,skipped,x,y};
-                        match save(&c){Ok(())=>{let enabled=c.updates&&!app.headless;app.shared.lock().unwrap().config=c;app.updater.set_enabled(enabled,update_config());if !enabled && app.update_dialog!=0{PostMessageW(app.update_dialog,WM_CLOSE,0,0);}PostMessageW(h,WM_CLOSE,0,0);},Err(e)=>msg(h,&format!("Cannot save INI: {e}"))}return 0;
+                        match save(&c){Ok(())=>{let enabled=c.updates;app.shared.lock().unwrap().config=c;app.updater.set_enabled(enabled,update_config());if !enabled && app.update_dialog!=0{PostMessageW(app.update_dialog,WM_CLOSE,0,0);}PostMessageW(h,WM_CLOSE,0,0);},Err(e)=>msg(h,&format!("Cannot save INI: {e}"))}return 0;
                     }}msg(h,"Enter valid PSX and Volanta hosts and PSX port.");
                 },
                 DEFAULTS=>{
@@ -278,7 +282,7 @@ unsafe extern "system" fn dialog_proc(h:HWND,msgid:u32,wp:WPARAM,lp:LPARAM)->LRE
         },
         WM_COMMAND if h==app.update_dialog=>{
             match wp as u16{
-                UPDATE_DOWNLOAD=>{if app.shared.lock().unwrap().config.updates&&!app.headless{if let Some(u)=&app.update{ShellExecuteW(h,w("open").as_ptr(),w(&u.url).as_ptr(),null(),null(),SW_SHOWNORMAL);}}},
+                UPDATE_DOWNLOAD=>{if app.shared.lock().unwrap().config.updates{if let Some(u)=&app.update{ShellExecuteW(h,w("open").as_ptr(),w(&u.url).as_ptr(),null(),null(),SW_SHOWNORMAL);}}},
                 UPDATE_SKIP=>{if let Some(u)=&app.update{let mut c=app.shared.lock().unwrap().config.clone();c.skipped=u.version.to_string();if save(&c).is_ok(){app.shared.lock().unwrap().config.skipped=c.skipped;}}},
                 UPDATE_LATER=>{},_=>return 0
             }PostMessageW(h,WM_CLOSE,0,0);0
@@ -311,7 +315,7 @@ unsafe extern "system" fn proc(h:HWND,id:u32,wp:WPARAM,lp:LPARAM)->LRESULT{
         x if x==WM_APP+3=>{DestroyWindow(h);0},
         WM_TIMER=>{
             if let Some(result)=a.updater.poll(update_config()) {match result {
-                Ok(Some(u))=>{let eligible={let c=&a.shared.lock().unwrap().config;c.updates&&c.skipped!=u.version.to_string()};if eligible&&!a.headless&&a.update_dialog==0{show_update(a,u);}},
+                Ok(Some(u))=>{let eligible={let c=&a.shared.lock().unwrap().config;c.updates&&c.skipped!=u.version.to_string()};if eligible&&a.update_dialog==0{show_update(a,u);}},
                 Err(e)=>{if a.shared.lock().unwrap().debug{log(&a.shared,format!("[Updater] {e}"));}},_=>{}
             }}
             let m=a.shared.lock().unwrap();let good=m.psx&&m.volanta;drop(m);
@@ -367,7 +371,7 @@ pub(super) fn main()->Result<(),Box<dyn std::error::Error>>{
         child(h,"BUTTON","Exit",EXIT,400,340,90,28,WS_TABSTOP,app.font);
         if !hide{app.tray=tray(&mut app,NIM_ADD);if !c.minimized||!app.tray{ShowWindow(h,SW_SHOW);}if debug_start{debug(&mut app);}}
         SetTimer(h,1,500,None);thread::spawn(move||super::worker(shared));
-        app.updater.set_enabled(c.updates&&!hide,update_config());
+        app.updater.set_enabled(c.updates,update_config());
         let mut message:MSG=zeroed();while GetMessageW(&mut message,0,0,0)>0{TranslateMessage(&message);DispatchMessageW(&message);}
         DeleteObject(app.font);DeleteObject(app.big);CloseHandle(mutex);
     }Ok(())
