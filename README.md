@@ -1,6 +1,6 @@
 # PSX Volanta Bridge
 
-**Rust Windows x64 / macOS ARM64 beta: 2.0.0-beta.8**
+**Rust Windows x64 / macOS ARM64 beta: 2.0.0-beta.9**
 
 A native Windows and macOS companion for Aerowinx PSX and Volanta. This Rust version keeps the **existing Volanta TCP/JSON protocol**, while borrowing the **Windows UI and application behavior** of [PSX Simlink Bridge v2](https://github.com/JamieJanssen/PSX-Simlink-Bridge-v2). It does not use or depend on the SimLink SDK.
 
@@ -114,3 +114,7 @@ Windows and macOS now submit the latest PSX position to Volanta every **500 ms (
 ## Cross-platform debug output (beta.8)
 
 When the Debug window is open, both Windows and macOS log each outgoing Volanta `POSITION_UPDATE` with lat/lon/alt/groundspeed, as well as aircraft/landing event types. Windows previously logged connection events only. Verify RX near 5 Hz and TX near 2 Hz; the logged position should change when moving the aircraft. TX represents successful socket writes, not remote acknowledgement.
+
+## Debug log scrolling (beta.9)
+
+Windows and macOS Debug windows automatically follow newly received log lines only while the user is at the bottom. Scrolling up pauses auto-follow and preserves the visible section as new messages arrive. Returning to the bottom resumes following. This affects the log viewer only, not bridge telemetry.
