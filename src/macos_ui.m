@@ -72,7 +72,7 @@ static NSImage *Badge(BOOL good){
 @property(nonatomic,strong) NSWindow *main;
 @property(nonatomic,strong) NSPanel *settings,*debug,*update;
 @property(nonatomic,strong) NSStatusItem *status;
-@property(nonatomic,strong) NSMenuItem *statusLine;
+@property(nonatomic,strong) NSMenuItem *statusLine,*toggleItem;
 @property(nonatomic,strong) NSTextField *psx,*sim,*rx,*tx,*squawk,*host,*port,*volantaHost,*error;
 @property(nonatomic,strong) NSMutableArray<NSTextField *> *flight;
 @property(nonatomic,strong) NSButton *minimized,*updates,*autoStartVolanta;
@@ -80,7 +80,7 @@ static NSImage *Badge(BOOL good){
 @property(nonatomic,strong) NSTimer *timer;
 @property(nonatomic,strong) NSDictionary *pending;
 @property(nonatomic,copy) NSString *version;
-@property(nonatomic) BOOL startMinimized,startDebug,good,haveBadge,headless;
+@property(nonatomic) BOOL startMinimized,startDebug,good,haveBadge,headless,mainShown;
 @property(nonatomic,strong) NSDictionary *initialUpdate;
 @end
 @implementation BridgeUI
@@ -95,7 +95,7 @@ static NSImage *Badge(BOOL good){
 - (void)menu{
     NSMenu *m=[[NSMenu alloc] initWithTitle:@"PSX Volanta Bridge"];m.autoenablesItems=NO;
     self.statusLine=[self item:@"Waiting for connection" action:NULL key:@"" menu:m];self.statusLine.enabled=NO;
-    [m addItem:NSMenuItem.separatorItem];[self item:@"Show / Hide Window" action:@selector(toggle:) key:@"" menu:m];
+    [m addItem:NSMenuItem.separatorItem];self.toggleItem=[self item:@"Show Window" action:@selector(toggle:) key:@"" menu:m];
     [self item:@"Settings…" action:@selector(openSettings:) key:@"," menu:m];[self item:@"Debug…" action:@selector(openDebug:) key:@"" menu:m];
     [self item:@"About PSX Volanta Bridge" action:@selector(about:) key:@"" menu:m];[m addItem:NSMenuItem.separatorItem];[self item:@"Quit" action:@selector(quit:) key:@"q" menu:m];
     self.status=[NSStatusBar.systemStatusBar statusItemWithLength:NSVariableStatusItemLength];self.status.button.image=Badge(NO);self.status.menu=m;
@@ -132,15 +132,30 @@ static NSImage *Badge(BOOL good){
     [[NSRunLoop mainRunLoop] addTimer:self.timer forMode:NSRunLoopCommonModes];
     if(!self.startMinimized)[self show];if(self.startDebug)[self openDebug:nil];[self tick:nil];
 }
-- (void)show{if(self.headless)return;Clamp(self.main);if(self.main.miniaturized)[self.main deminiaturize:nil];[self.main makeKeyAndOrderFront:nil];[self activate];}
+- (void)show{
+    if(self.headless||!self.main)return;
+    Clamp(self.main);
+    if(self.main.miniaturized)[self.main deminiaturize:nil];
+    [self.main makeKeyAndOrderFront:nil];
+    [self.main orderFrontRegardless];
+    [self activate];
+    self.mainShown=YES;
+    self.toggleItem.title=@"Hide Window";
+}
+- (void)hideMain{
+    if(!self.main)return;
+    [self.main orderOut:nil];
+    self.mainShown=NO;
+    self.toggleItem.title=@"Show Window";
+}
 - (void)reopen:(NSNotification *)n{(void)n;[self show];}
 - (BOOL)applicationShouldHandleReopen:(NSApplication *)a hasVisibleWindows:(BOOL)v{(void)a;(void)v;[self show];return YES;}
 - (BOOL)applicationShouldTerminateAfterLastWindowClosed:(NSApplication *)a{(void)a;return NO;}
 - (BOOL)windowShouldClose:(NSWindow *)w{
-    if(w==self.debug)psx_set_debug(0);if(w==self.update){[self later:nil];return NO;}[w orderOut:nil];return NO;
+    if(w==self.debug)psx_set_debug(0);if(w==self.update){[self later:nil];return NO;}if(w==self.main){[self hideMain];return NO;}[w orderOut:nil];return NO;
 }
-- (void)windowDidMiniaturize:(NSNotification *)n{if(n.object==self.main)[self.main orderOut:nil];}
-- (void)toggle:(id)s{(void)s;if(self.main.visible&&!self.main.miniaturized)[self.main orderOut:nil];else[self show];}
+- (void)windowDidMiniaturize:(NSNotification *)n{if(n.object==self.main)[self hideMain];}
+- (void)toggle:(id)s{(void)s;if(self.mainShown)[self hideMain];else[self show];}
 - (void)quit:(id)s{[NSApp terminate:s];}
 - (void)about:(id)s{
     (void)s;[self activate];[NSApp orderFrontStandardAboutPanelWithOptions:@{@"ApplicationName":@"PSX Volanta Bridge",@"ApplicationVersion":self.version,@"Version":self.version,@"Credits":[[NSAttributedString alloc] initWithString:@"Developed by Jamie Janssen\nWritten in Rust\nhttps://github.com/JamieJanssen/psx-volanta-bridge"]}];
