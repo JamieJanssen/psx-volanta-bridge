@@ -1,6 +1,6 @@
 # PSX Volanta Bridge
 
-**Rust Windows beta: 2.0.0-beta.2**
+**Rust Windows beta: 2.0.0-beta.3**
 
 A native Windows companion for Aerowinx PSX and Volanta. This Rust version keeps the **existing Volanta TCP/JSON protocol**, while borrowing the **Windows UI and application behavior** of [PSX Simlink Bridge v2](https://github.com/JamieJanssen/PSX-Simlink-Bridge-v2). It does not use or depend on the SimLink SDK.
 
@@ -24,7 +24,7 @@ The app embeds `psx.ico` for the executable, window, and status-badged tray icon
 - Close or minimize to the tray; left-click to restore, right-click for menu
 - Green tray badge if both sockets are connected; orange otherwise
 - Remember last manually moved window position, including multi-monitor coordinates
-- Start minimized or `--headless` (no window/tray icon); single-instance behavior
+- Start minimized or `--headless` (no main window/tray icon; update dialogs can still appear); single-instance behavior
 
 ## Settings
 
@@ -63,7 +63,7 @@ Retains the Python v1.0 mappings:
 
 ## Updates
 
-Embeds [PSX-Updater v0.2.0](https://github.com/JamieJanssen/PSX-Updater) as a Rust dependency (no separate executable). Asynchronous GitHub release checks can be disabled completely in Settings. `--headless` disables the checks. If a compatible release is published with the asset name `PSX-Volanta-Bridge-Windows-x64.exe`, a popup offers **Download / Later / Skip version**. Download opens the URL; it does not install automatically.
+Embeds [PSX-Updater v0.2.0](https://github.com/JamieJanssen/PSX-Updater) as a Rust dependency (no separate executable). Asynchronous GitHub release checks can be disabled completely in Settings. Checks also run in `--headless` mode; when an update is found, the standalone update dialog appears without opening the main window or creating a tray icon. If a compatible release is published with the asset name `PSX-Volanta-Bridge-Windows-x64.exe`, a popup offers **Download / Later / Skip version**. Download opens the URL; it does not install automatically.
 
 ## CLI options
 
