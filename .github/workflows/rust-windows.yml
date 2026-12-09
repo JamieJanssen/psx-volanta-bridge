@@ -24,4 +24,4 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: PSX-Volanta-Bridge-Windows-x64
-          path: target/release/PSX Volanta Bridge.exe
+          path: target/release/PSX-Volanta-Bridge-Windows-x64.exe
