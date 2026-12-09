@@ -5,9 +5,12 @@ mod gui;
 mod macos;
 
 use serde_json::{json, Value};
-use std::io::{Read, Write, ErrorKind};
+use std::io::Write;
+#[cfg(windows)]
+use std::io::{Read, ErrorKind};
 use std::net::{TcpStream, ToSocketAddrs};
 use std::time::{Duration, Instant};
+#[cfg(windows)]
 use std::thread;
 use std::collections::VecDeque;
 use std::f64::consts::PI;
@@ -145,6 +148,7 @@ impl Rates {
         (self.rx.len() as f64/5.,self.tx.len() as f64/5.)
     }
 }
+#[cfg(windows)]
 fn flight(s:&State)->[String;10] {
     [
         if s.registration.is_empty(){"—".into()}else{s.registration.clone()},
