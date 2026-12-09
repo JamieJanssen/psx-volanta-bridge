@@ -1,6 +1,6 @@
 # PSX Volanta Bridge
 
-**Rust Windows beta: 2.0.0-beta.1**
+**Rust Windows beta: 2.0.0-beta.2**
 
 A native Windows companion for Aerowinx PSX and Volanta. This Rust version keeps the **existing Volanta TCP/JSON protocol**, while borrowing the **Windows UI and application behavior** of [PSX Simlink Bridge v2](https://github.com/JamieJanssen/PSX-Simlink-Bridge-v2). It does not use or depend on the SimLink SDK.
 
