@@ -12,7 +12,7 @@ Rust 1.85+ with a Windows x64 toolchain:
 cargo build --release
 ```
 
-Output: `target\release\PSX Volanta Bridge.exe`.
+Output: `target\release\PSX-Volanta-Bridge-Windows-x64.exe`.
 
 The app embeds `psx.ico` for the executable, window, and status-badged tray icon. No console is shown on Windows.
 
@@ -63,7 +63,7 @@ Retains the Python v1.0 mappings:
 
 ## Updates
 
-Embeds [PSX-Updater v0.2.0](https://github.com/JamieJanssen/PSX-Updater) as a Rust dependency (no separate executable). Asynchronous GitHub release checks can be disabled completely in Settings. `--headless` disables the checks. If a compatible release is published with the asset name `PSX Volanta Bridge.exe`, a popup offers **Download / Later / Skip version**. Download opens the URL; it does not install automatically.
+Embeds [PSX-Updater v0.2.0](https://github.com/JamieJanssen/PSX-Updater) as a Rust dependency (no separate executable). Asynchronous GitHub release checks can be disabled completely in Settings. `--headless` disables the checks. If a compatible release is published with the asset name `PSX-Volanta-Bridge-Windows-x64.exe`, a popup offers **Download / Later / Skip version**. Download opens the URL; it does not install automatically.
 
 ## CLI options
 
