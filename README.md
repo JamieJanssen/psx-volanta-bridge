@@ -1,6 +1,6 @@
 # PSX Volanta Bridge
 
-**Rust Windows x64 / macOS ARM64 beta: 2.0.0-beta.5**
+**Rust Windows x64 / macOS ARM64 beta: 2.0.0-beta.6**
 
 A native Windows and macOS companion for Aerowinx PSX and Volanta. This Rust version keeps the **existing Volanta TCP/JSON protocol**, while borrowing the **Windows UI and application behavior** of [PSX Simlink Bridge v2](https://github.com/JamieJanssen/PSX-Simlink-Bridge-v2). It does not use or depend on the SimLink SDK.
 
@@ -102,3 +102,7 @@ Embeds [PSX-Updater v0.2.0](https://github.com/JamieJanssen/PSX-Updater) as a Ru
 ## Beta status
 
 The new macOS port **has not yet been compiled or live-tested on macOS**. The Windows beta.4 was reported working. Test telemetry, landing reports, and Windows GUI/tray behavior before replacing the Python v1.0 bridge.
+
+## macOS connection diagnostics (beta.6)
+
+Enable Debug to inspect every outgoing `POSITION_UPDATE` with latitude/longitude/altitude/GS and incoming TCP responses from Volanta. The bridge now detects a clean close or socket read error from Volanta and reconnects instead of assuming successful socket writes prove the receiver remains connected. This does not change the message payload or Windows implementation.
