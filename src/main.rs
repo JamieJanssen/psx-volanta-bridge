@@ -262,10 +262,22 @@ fn worker(shared:gui::Shared){
                 if let Some(data)=state.position(){pending.push(data);last_position=Instant::now();}
             }
             for message in pending {
+                let debug=shared.lock().unwrap().debug;
                 if let Err(e)=send(v,&message){
                     log(&shared,format!("[Volanta] Disconnected: {e}"));
                     volanta=None;break;
-                } else {rates.tx.push_back(Instant::now());}
+                } else {
+                    rates.tx.push_back(Instant::now());
+                    if debug {
+                        if message["name"]=="POSITION_UPDATE" {
+                            let d=&message["data"];
+                            log(&shared,format!("[Volanta TX] POSITION_UPDATE lat={} lon={} alt={} gs={}",
+                                d["latitude"],d["longitude"],d["altitudeAmsl"],d["groundSpeed"]));
+                        } else {
+                            log(&shared,format!("[Volanta TX] {}",message["name"]));
+                        }
+                    }
+                }
             }
         }
         let (rx,tx)=rates.sample();
