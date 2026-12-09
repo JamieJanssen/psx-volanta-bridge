@@ -16,7 +16,8 @@ use std::collections::VecDeque;
 use std::f64::consts::PI;
 const VERSION: &str = env!("CARGO_PKG_VERSION");
 const VOLANTA_PORT: u16 = 6746;
-const SEND_INTERVAL: Duration = Duration::from_secs(2);
+// 2 Hz to Volanta; PSX positions are received at approximately 5 Hz.
+const SEND_INTERVAL: Duration = Duration::from_millis(500);
 
 fn degrees(n: f64) -> f64 { n * 180.0 / PI }
 fn tcp(host: &str, port: u16) -> std::io::Result<TcpStream> {
