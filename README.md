@@ -1,6 +1,6 @@
 # PSX Volanta Bridge
 
-**Rust Windows beta: 2.0.0-beta.3**
+**Rust Windows beta: 2.0.0-beta.4**
 
 A native Windows companion for Aerowinx PSX and Volanta. This Rust version keeps the **existing Volanta TCP/JSON protocol**, while borrowing the **Windows UI and application behavior** of [PSX Simlink Bridge v2](https://github.com/JamieJanssen/PSX-Simlink-Bridge-v2). It does not use or depend on the SimLink SDK.
 
@@ -37,6 +37,7 @@ port=10747
 
 [VOLANTA]
 host=127.0.0.1
+StartAutomatically=false
 
 [Window]
 start_minimized=false
@@ -58,7 +59,7 @@ Retains the Python v1.0 mappings:
 - `Qs481` engines status, `Qs118` transponder, `Qs483` wind.
 - `Qs0` registration `AIRCRAFT_UPDATE`; `Qs488` `EVENT_LANDING` touchdown-rate reporting.
 - `POSITION_UPDATE` JSON every **2 seconds**. Volanta's simulator identifier stays `msfs` for compatibility.
-- Attempts to start Volanta automatically on Windows when a matching registry installation is found.
+- **Start Volanta automatically** is optional and disabled by default. When enabled in Settings, the bridge uses the existing Windows registry-based launcher if Volanta is not connected. Changes take effect immediately after Save. When disabled, the bridge only connects/reconnects and never launches Volanta.
 - Reconnects to PSX and Volanta independently.
 
 ## Updates
