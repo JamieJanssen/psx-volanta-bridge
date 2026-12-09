@@ -339,16 +339,49 @@ unsafe extern "system" fn proc(h:HWND,id:u32,wp:WPARAM,lp:LPARAM)->LRESULT{
                     si.fMask=SIF_ALL;
                     let got=GetScrollInfo(a.debug_edit,SB_VERT,&mut si)!=0;
                     let at_bottom=!got || si.nPos.saturating_add(si.nPage)>=si.nMax as u32;
-                    let first=SendMessageW(a.debug_edit,0x00ce,0,0) as isize; // EM_GETFIRSTVISIBLELINE
-                    SetWindowTextW(a.debug_edit,w(&text).as_ptr());
-                    if at_bottom {
-                        SendMessageW(a.debug_edit,0x00b1,usize::MAX,-1); // EM_SETSEL
-                        SendMessageW(a.debug_edit,0x00b7,0,0); // EM_SCROLLCARET
-                    } else {
-                        let after=SendMessageW(a.debug_edit,0x00ce,0,0) as isize;
-                        SendMessageW(a.debug_edit,0x00b6,0,first.saturating_sub(after)); // EM_LINESCROLL
+                    // While the mouse is selecting text, do not replace the buffer.
+                    // Otherwise Win32 clears the selection before Ctrl+C can copy it.
+                    if GetFocus()!=a.debug_edit || GetCapture()==0 {
+                        let first=SendMessageW(a.debug_edit,0x00ce,0,0) as isize; // EM_GETFIRSTVISIBLELINE
+                        let mut selection_start:u32=0;
+                        let mut selection_end:u32=0;
+                        SendMessageW(a.debug_edit,0x00b0,
+                            (&mut selection_start as *mut u32) as usize,
+                            (&mut selection_end as *mut u32) as isize); // EM_GETSEL
+                        let selecting=selection_start!=selection_end;
+                        // The log retains the last 400 lines. Account for dropped lines
+                        // when restoring selection and scroll positions.
+                        let removed_chars=if text.starts_with(&a.debug_text) {0usize} else {
+                            let old_lines=a.debug_text.split("\r\n").collect::<Vec<_>>();
+                            let new_lines=text.split("\r\n").collect::<Vec<_>>();
+                            let mut dropped=old_lines.len();
+                            for i in 0..old_lines.len() {
+                                if new_lines.first()==old_lines.get(i) {
+                                    dropped=i;
+                                    break;
+                                }
+                            }
+                            old_lines.iter().take(dropped).map(|line|line.encode_utf16().count()+2).sum::<usize>()
+                        };
+                        SetWindowTextW(a.debug_edit,w(&text).as_ptr());
+                        if selecting {
+                            let start=selection_start.saturating_sub(removed_chars as u32);
+                            let end=selection_end.saturating_sub(removed_chars as u32);
+                            SendMessageW(a.debug_edit,0x00b1,start as usize,end as isize); // EM_SETSEL
+                        } else if at_bottom {
+                            SendMessageW(a.debug_edit,0x00b1,usize::MAX,-1); // EM_SETSEL
+                            SendMessageW(a.debug_edit,0x00b7,0,0); // EM_SCROLLCARET
+                        }
+                        if !at_bottom || selecting {
+                            let after=SendMessageW(a.debug_edit,0x00ce,0,0) as isize;
+                            let dropped_lines=if removed_chars==0{0}else{
+                                a.debug_text.chars().take(removed_chars).filter(|ch|*ch=='\n').count()
+                            };
+                            SendMessageW(a.debug_edit,0x00b6,0,
+                                first.saturating_sub(after).saturating_sub(dropped_lines as isize)); // EM_LINESCROLL
+                        }
+                        a.debug_text=text;
                     }
-                    a.debug_text=text;
                 }
             }0
         },
