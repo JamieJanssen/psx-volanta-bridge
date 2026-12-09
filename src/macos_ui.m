@@ -143,7 +143,7 @@ static NSImage *Badge(BOOL good){
 - (void)toggle:(id)s{(void)s;if(self.main.visible&&!self.main.miniaturized)[self.main orderOut:nil];else[self show];}
 - (void)quit:(id)s{[NSApp terminate:s];}
 - (void)about:(id)s{
-    (void)s;[self activate];[NSApp orderFrontStandardAboutPanelWithOptions:@{@"ApplicationName":@"PSX Volanta Bridge",@"ApplicationVersion":self.version,@"Version":self.version,@"Credits":[[NSAttributedString alloc] initWithString:@"Developed by Jamie Janssen\nPowered by the official Navigraph Simlink Source SDK\nWritten in Rust\nhttps://github.com/JamieJanssen/psx-volanta-bridge"]}];
+    (void)s;[self activate];[NSApp orderFrontStandardAboutPanelWithOptions:@{@"ApplicationName":@"PSX Volanta Bridge",@"ApplicationVersion":self.version,@"Version":self.version,@"Credits":[[NSAttributedString alloc] initWithString:@"Developed by Jamie Janssen\nWritten in Rust\nhttps://github.com/JamieJanssen/psx-volanta-bridge"]}];
 }
 - (NSTextField *)edit:(NSView *)v title:(NSString *)t y:(CGFloat)y{
     Label(v,t,20,y,153,23,13,NSColor.labelColor);NSTextField *f=[[NSTextField alloc] initWithFrame:NSMakeRect(178,y,215,24)];[v addSubview:f];return f;
