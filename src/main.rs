@@ -1,6 +1,8 @@
 #![cfg_attr(windows, windows_subsystem = "windows")]
 #[cfg(windows)]
 mod gui;
+#[cfg(target_os = "macos")]
+mod macos;
 
 use serde_json::{json, Value};
 use std::io::{Read, Write, ErrorKind};
@@ -273,8 +275,10 @@ fn worker(shared:gui::Shared){
 }
 #[cfg(windows)]
 fn main(){ if let Err(e)=gui::main(){gui::fatal(&e.to_string());} }
-#[cfg(not(windows))]
-fn main() {eprintln!("PSX Volanta Bridge {}: this build currently targets Windows.",VERSION);}
+#[cfg(target_os = "macos")]
+fn main(){ if let Err(e)=macos::main(){eprintln!("PSX Volanta Bridge: {e}");} }
+#[cfg(not(any(windows, target_os = "macos")))]
+fn main() {eprintln!("PSX Volanta Bridge {}: this build targets Windows or macOS.",VERSION);}
 #[cfg(test)]
 mod tests {
     use super::*;
