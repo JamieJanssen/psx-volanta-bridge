@@ -143,12 +143,53 @@ fn worker(shared:Shared){
             if last_position.elapsed()>=SEND_INTERVAL {
                 if let Some(data)=state.position(){pending.push(data);last_position=Instant::now();}
             }
+            let debug=shared.lock().unwrap().debug;
+            let mut lost=false;
             for message in pending {
-                if let Err(e)=send(v,&message){
-                    log(&shared,format!("[Volanta] Disconnected: {e}"));
-                    volanta=None;break;
-                } else {rates.tx.push_back(Instant::now());}
+                match send(v,&message) {
+                    Err(e)=>{
+                        log(&shared,format!("[Volanta] Write failed: {e}"));
+                        lost=true;
+                        break;
+                    },
+                    Ok(())=>{
+                        rates.tx.push_back(Instant::now());
+                        if debug {
+                            if message["name"]=="POSITION_UPDATE" {
+                                let d=&message["data"];
+                                log(&shared,format!("[Volanta TX] POSITION_UPDATE lat={} lon={} alt={} gs={}",
+                                    d["latitude"],d["longitude"],d["altitudeAmsl"],d["groundSpeed"]));
+                            } else {
+                                log(&shared,format!("[Volanta TX] {}",message["name"]));
+                            }
+                        }
+                    }
+                }
             }
+            // TCP write success is not an acknowledgement from Volanta.
+            // Drain the server's responses and detect a closed socket rather
+            // than continuing to report Connected on a stale connection.
+            if !lost {
+                let mut reply=[0u8;4096];
+                match v.read(&mut reply) {
+                    Ok(0)=>{
+                        log(&shared,"[Volanta] Connection closed by Volanta".into());
+                        lost=true;
+                    },
+                    Ok(n)=>{
+                        if debug {
+                            let message=String::from_utf8_lossy(&reply[..n]);
+                            log(&shared,format!("[Volanta RX] {}",message.trim().chars().take(2000).collect::<String>()));
+                        }
+                    },
+                    Err(e) if matches!(e.kind(),ErrorKind::WouldBlock|ErrorKind::TimedOut)=>{},
+                    Err(e)=>{
+                        log(&shared,format!("[Volanta] Read failed: {e}"));
+                        lost=true;
+                    }
+                }
+            }
+            if lost {volanta=None;}
         }
         let (rx,tx)=rates.sample();
         let mut m=shared.lock().unwrap();
