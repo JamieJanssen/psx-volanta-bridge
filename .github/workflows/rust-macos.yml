@@ -1,0 +1,33 @@
+name: macOS ARM64 build
+
+on:
+  push:
+    paths:
+      - 'Cargo.toml'
+      - 'Cargo.lock'
+      - 'build.rs'
+      - 'src/**'
+      - 'Info.plist'
+      - 'psx.icns'
+      - 'build_macos.sh'
+      - '.github/workflows/rust-macos.yml'
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin
+      - name: Confirm Apple Silicon
+        run: |
+          uname -m
+          test "$(uname -m)" = "arm64"
+      - name: Build signed app bundle and ZIP
+        run: bash ./build_macos.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PSX-Volanta-Bridge-macOS-arm64
+          path: target/macos/PSX-Volanta-Bridge-macOS-arm64.zip
