@@ -120,7 +120,8 @@ impl State {
     }
     fn position(&self)->Option<Value> {
         Some(json!({"type":"STREAM","name":"POSITION_UPDATE","data":{
-            "latitude":self.lat?,"longitude":self.lon?,
+            "latitude":(self.lat?*1_000_000.0).round()/1_000_000.0,
+            "longitude":(self.lon?*1_000_000.0).round()/1_000_000.0,
             "altitudeAmsl":self.alt?,"altitudeAgl":self.agl,
             "headingTrue":self.hdg,"groundSpeed":self.gs,"verticalSpeed":self.vs,
             "transponder":self.squawk,"pitch":self.pitch,"bank":self.bank,
