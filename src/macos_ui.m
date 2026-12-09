@@ -203,7 +203,25 @@ static NSImage *Badge(BOOL good){
             Text(self.rx,[NSString stringWithFormat:@"RX %.1f Hz",[d[@"rx"] doubleValue]]);Text(self.tx,[NSString stringWithFormat:@"TX %.1f Hz",[d[@"tx"] doubleValue]]);
             NSArray *values=d[@"flight"];if(values.count==10){for(NSUInteger i=0;i<9;i++)Text(self.flight[i],values[i]);Text(self.squawk,[NSString stringWithFormat:@"Last landing rate: %@",values[9]]);}
         }
-        if(self.debug.visible){NSString *s=d[@"logs"]?:@"";if(![self.logs.string isEqualToString:s]){self.logs.string=s;[self.logs scrollRangeToVisible:NSMakeRange(s.length,0)];}}
+        if(self.debug.visible){
+            NSString *s=d[@"logs"]?:@"";
+            if(![self.logs.string isEqualToString:s]){
+                NSClipView *clip=self.logs.enclosingScrollView.contentView;
+                NSRect visible=clip.documentVisibleRect;
+                CGFloat oldHeight=self.logs.bounds.size.height;
+                BOOL follow=NSMaxY(visible)>=oldHeight-8.0;
+                NSPoint oldOrigin=visible.origin;
+                // Setting the entire string can reset the viewport; restore it when browsing history.
+                [self.logs.textStorage replaceCharactersInRange:NSMakeRange(0,self.logs.textStorage.length) withString:s];
+                [self.logs.layoutManager ensureLayoutForTextContainer:self.logs.textContainer];
+                if(follow){
+                    [self.logs scrollRangeToVisible:NSMakeRange(self.logs.string.length,0)];
+                }else{
+                    [clip scrollToPoint:oldOrigin];
+                    [self.logs.enclosingScrollView reflectScrolledClipView:clip];
+                }
+            }
+        }
     }NSDictionary *u=JSON(psx_poll_update());if(u)[self showUpdate:u];
 }
 - (void)applicationWillTerminate:(NSNotification *)n{(void)n;[self.timer invalidate];[[NSDistributedNotificationCenter defaultCenter] removeObserver:self];if(self.status)[NSStatusBar.systemStatusBar removeStatusItem:self.status];}
