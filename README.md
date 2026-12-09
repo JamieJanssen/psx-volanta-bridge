@@ -1,6 +1,6 @@
 # PSX Volanta Bridge
 
-**Rust Windows x64 / macOS ARM64 beta: 2.0.0-beta.14**
+**Rust Windows x64 / macOS ARM64 beta: 2.0.0-beta.13**
 
 A native Windows and macOS companion for Aerowinx PSX and Volanta. This Rust version keeps the **existing Volanta TCP/JSON protocol**, while borrowing the **Windows UI and application behavior** of [PSX Simlink Bridge v2](https://github.com/JamieJanssen/PSX-Simlink-Bridge-v2). It does not use or depend on the SimLink SDK.
 
@@ -135,6 +135,6 @@ Reimplemented the Windows Debug viewer to **append only newly received log lines
 
 Windows Debug now stops refreshing as soon as the log text receives mouse/keyboard focus, leaving scroll position and text selection untouched. **Copy Log** copies the entire currently shown log to the clipboard. **Resume** resumes live updates and automatically follows the bottom. The bridge telemetry worker keeps running at the existing 2 Hz regardless of the Debug display state. This intentionally replaces the previous fragile automatic scroll-resume behavior with an explicit button.
 
-## macOS menu bar Show/Hide (beta.14)
+## macOS menu bar Show/Hide (beta.13)
 
 The macOS status menu uses explicit main-window visibility state rather than relying on AppKit's `visible` flag. Show activates and foregrounds the existing window; Hide orders it out, including when the window's close or minimize controls are used. The menu label switches between Show Window and Hide Window. Headless behavior and Volanta telemetry are unchanged.
