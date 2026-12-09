@@ -1,8 +1,8 @@
 # PSX Volanta Bridge
 
-**Rust Windows beta: 2.0.0-beta.4**
+**Rust Windows x64 / macOS ARM64 beta: 2.0.0-beta.5**
 
-A native Windows companion for Aerowinx PSX and Volanta. This Rust version keeps the **existing Volanta TCP/JSON protocol**, while borrowing the **Windows UI and application behavior** of [PSX Simlink Bridge v2](https://github.com/JamieJanssen/PSX-Simlink-Bridge-v2). It does not use or depend on the SimLink SDK.
+A native Windows and macOS companion for Aerowinx PSX and Volanta. This Rust version keeps the **existing Volanta TCP/JSON protocol**, while borrowing the **Windows UI and application behavior** of [PSX Simlink Bridge v2](https://github.com/JamieJanssen/PSX-Simlink-Bridge-v2). It does not use or depend on the SimLink SDK.
 
 The historical Python v1 implementation is retained in [`v1/`](v1/) and is not part of the Rust build.
 
@@ -17,6 +17,33 @@ cargo build --release
 Output: `target\release\PSX-Volanta-Bridge-Windows-x64.exe`.
 
 The app embeds `psx.ico` for the executable, window, and status-badged tray icon. No console is shown on Windows.
+
+## macOS (Apple Silicon)
+
+Requires an Apple Silicon Mac, native ARM64 Rust toolchain, Xcode Command Line Tools and the repository's \`psx.icns\`.
+
+\`\`\`bash
+git pull
+chmod +x build_macos.sh
+./build_macos.sh
+\`\`\`
+
+The build produces:
+
+- \`target/macos/PSX Volanta Bridge.app\`
+- \`target/macos/PSX-Volanta-Bridge-macOS-arm64.zip\` (GitHub release asset)
+
+The app uses native AppKit with a menu-bar status icon, Settings, Debug, About and Quit, including \`--headless\` support. The GUI displays registration, position, MSL/AGL, true heading, GS, engines, squawk and last landing rate. It keeps Volanta's TCP/JSON protocol; **it does not use SimLink**.
+
+macOS saves preferences in UserDefaults, domain \`com.jamiejanssen.psxvolantabridge.v2\`, and the window position through AppKit. There is no macOS INI file. \`Start Volanta automatically\` is disabled by default; enabling it attempts \`open -a Volanta\` when disconnected. The macOS updater uses the release asset \`PSX-Volanta-Bridge-macOS-arm64.zip\` and also checks on headless startup.
+
+The bundle is signed ad-hoc, not Apple-notarized. macOS Gatekeeper may prompt for approval after download. The deployment target is macOS 13.0; older systems and Intel Macs are not supported by this build.
+
+For PSX Launcher, executable:
+\`\`\`text
+/Applications/PSX Volanta Bridge.app/Contents/MacOS/PSX-Volanta-Bridge-macOS-arm64
+\`\`\`
+Argument: \`--headless\`.
 
 ## Windows UI
 
@@ -61,7 +88,7 @@ Retains the Python v1.0 mappings:
 - `Qs481` engines status, `Qs118` transponder, `Qs483` wind.
 - `Qs0` registration `AIRCRAFT_UPDATE`; `Qs488` `EVENT_LANDING` touchdown-rate reporting.
 - `POSITION_UPDATE` JSON every **2 seconds**. Volanta's simulator identifier stays `msfs` for compatibility.
-- **Start Volanta automatically** is optional and disabled by default. When enabled in Settings, the bridge uses the existing Windows registry-based launcher if Volanta is not connected. Changes take effect immediately after Save. When disabled, the bridge only connects/reconnects and never launches Volanta.
+- **Start Volanta automatically** is optional and disabled by default. When enabled in Settings on Windows, the bridge uses the existing registry-based launcher if Volanta is not connected. Changes take effect immediately after Save. When disabled, the bridge only connects/reconnects and never launches Volanta.
 - Reconnects to PSX and Volanta independently.
 
 ## Updates
@@ -74,4 +101,4 @@ Embeds [PSX-Updater v0.2.0](https://github.com/JamieJanssen/PSX-Updater) as a Ru
 
 ## Beta status
 
-The Rust rewrite has been committed but **has not been compiled or live-tested against PSX/Volanta yet**. Test telemetry, landing reports, and Windows GUI/tray behavior before replacing the Python v1.0 bridge.
+The new macOS port **has not yet been compiled or live-tested on macOS**. The Windows beta.4 was reported working. Test telemetry, landing reports, and Windows GUI/tray behavior before replacing the Python v1.0 bridge.
