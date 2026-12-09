@@ -16,6 +16,9 @@ const DEFAULTS: u16 = 108;
 const UPDATE_DOWNLOAD:u16=109;
 const UPDATE_LATER:u16=110;
 const UPDATE_SKIP:u16=111;
+const DEBUG_EDIT:u16=112;
+const DEBUG_COPY:u16=113;
+const DEBUG_RESUME:u16=114;
 fn update_config()->psx_updater::Config{psx_updater::Config{repository:"JamieJanssen/psx-volanta-bridge",version:env!("CARGO_PKG_VERSION"),asset:"PSX-Volanta-Bridge-Windows-x64.exe"}}
 const GREEN: u32 = 0x0078c854;
 const ORANGE: u32 = 0x004ba8e7;
@@ -97,7 +100,7 @@ pub(super) fn log(shared:&Shared,msg:String){
     if m.logs.len()>=400{m.logs.pop_front();}
     if m.debug || !msg.contains("Connection retry"){m.logs.push_back(msg);}
 }
-struct App{shared:Shared,hwnd:HWND,tray:bool,hidden:bool,badge:Option<bool>,taskbar:u32,font:HFONT,big:HFONT,settings:HWND,debug:HWND,edit:[HWND;6],updater:psx_updater::Checker,headless:bool,update_dialog:HWND,update:Option<psx_updater::Update>,debug_edit:HWND,debug_text:String,display_cache:Option<DisplaySnapshot>,position_dirty:bool}
+struct App{shared:Shared,hwnd:HWND,tray:bool,hidden:bool,badge:Option<bool>,taskbar:u32,font:HFONT,big:HFONT,settings:HWND,debug:HWND,edit:[HWND;6],updater:psx_updater::Checker,headless:bool,update_dialog:HWND,update:Option<psx_updater::Update>,debug_edit:HWND,debug_paused:bool,debug_text:String,display_cache:Option<DisplaySnapshot>,position_dirty:bool}
 #[derive(PartialEq)]
 struct DisplaySnapshot {
     psx_status:String, volanta_status:String, psx:bool, connected:bool,
@@ -251,7 +254,10 @@ unsafe fn debug(app:&mut App){
     let h=CreateWindowExW(WS_EX_TOOLWINDOW,w("JamieJets.PSXVolantaBridge.Dialog").as_ptr(),w("Debug").as_ptr(),WS_OVERLAPPEDWINDOW,CW_USEDEFAULT,CW_USEDEFAULT,750,450,app.hwnd,0,GetModuleHandleW(null()),null());
     if h==0{return}app.debug=h;app.shared.lock().unwrap().debug=true;
     let mut r:RECT=zeroed();GetClientRect(h,&mut r);
-    app.debug_edit=child(h,"EDIT","",0,0,0,r.right,r.bottom,WS_BORDER|WS_VSCROLL|ES_MULTILINE as u32|ES_READONLY as u32|ES_AUTOVSCROLL as u32,app.font);
+    app.debug_edit=child(h,"EDIT","",DEBUG_EDIT,0,0,r.right,r.bottom-42,WS_BORDER|WS_VSCROLL|ES_MULTILINE as u32|ES_READONLY as u32|ES_AUTOVSCROLL as u32,app.font);
+    child(h,"BUTTON","Copy Log",DEBUG_COPY,8,r.bottom-34,110,28,WS_TABSTOP,app.font);
+    child(h,"BUTTON","Resume",DEBUG_RESUME,128,r.bottom-34,110,28,WS_TABSTOP,app.font);
+    app.debug_paused=false;
     SendMessageW(app.debug_edit,0x00c5,2_000_000,0); // EM_SETLIMITTEXT
     app.debug_text.clear();ShowWindow(h,SW_SHOW);SetForegroundWindow(h);
 }
@@ -292,8 +298,32 @@ unsafe extern "system" fn dialog_proc(h:HWND,msgid:u32,wp:WPARAM,lp:LPARAM)->LRE
                 UPDATE_LATER=>{},_=>return 0
             }PostMessageW(h,WM_CLOSE,0,0);0
         },
-        WM_CLOSE=>{if h==app.update_dialog{app.update_dialog=0;app.update=None;}if h==app.settings{app.settings=0;}if h==app.debug{app.debug=0;app.debug_edit=0;app.shared.lock().unwrap().debug=false;}DestroyWindow(h);0},
-        WM_SIZE if h==app.debug&&app.debug_edit!=0=>{let mut r:RECT=zeroed();GetClientRect(h,&mut r);MoveWindow(app.debug_edit,0,0,r.right,r.bottom,1);0},
+        WM_COMMAND if h==app.debug=>{
+            let id=(wp & 0xffff) as u16;
+            let notification=(wp >> 16) as u16;
+            if id==DEBUG_EDIT && notification==0x0100 { // EN_SETFOCUS
+                app.debug_paused=true;
+            } else if id==DEBUG_COPY {
+                // Copy the entire frozen log without moving the caret or losing a selection.
+                let edit=app.debug_edit;
+                if edit!=0 {
+                    let mut start:u32=0;let mut end:u32=0;
+                    SendMessageW(edit,0x00b0,(&mut start as *mut u32) as usize,(&mut end as *mut u32) as isize);
+                    SendMessageW(edit,0x00b1,0,-1); // EM_SETSEL select all
+                    SendMessageW(edit,WM_COPY,0,0);
+                    SendMessageW(edit,0x00b1,start as usize,end as isize);
+                }
+            } else if id==DEBUG_RESUME {
+                app.debug_paused=false;
+                if app.debug_edit!=0 {
+                    SendMessageW(app.debug_edit,0x00b1,usize::MAX,-1);
+                    SendMessageW(app.debug_edit,0x00b7,0,0);
+                }
+            }
+            0
+        },
+        WM_CLOSE=>{if h==app.update_dialog{app.update_dialog=0;app.update=None;}if h==app.settings{app.settings=0;}if h==app.debug{app.debug=0;app.debug_edit=0;app.debug_paused=false;app.shared.lock().unwrap().debug=false;}DestroyWindow(h);0},
+        WM_SIZE if h==app.debug&&app.debug_edit!=0=>{let mut r:RECT=zeroed();GetClientRect(h,&mut r);MoveWindow(app.debug_edit,0,0,r.right,(r.bottom-42).max(0),1);let copy=GetDlgItem(h,DEBUG_COPY as i32);let resume=GetDlgItem(h,DEBUG_RESUME as i32);MoveWindow(copy,8,r.bottom-34,110,28,1);MoveWindow(resume,128,r.bottom-34,110,28,1);0},
         _=>DefWindowProcW(h,msgid,wp,lp)
     }
 }
@@ -331,61 +361,15 @@ unsafe extern "system" fn proc(h:HWND,id:u32,wp:WPARAM,lp:LPARAM)->LRESULT{
                     a.display_cache=Some(next);InvalidateRect(h,null(),0);
                 }
             }else{a.display_cache=None;}
-            if a.debug_edit!=0 && IsWindowVisible(a.debug)!=0 && IsIconic(a.debug)==0{
-                // Append only the new lines. Rebuilding the Edit control every tick
-                // resets the scroll position and prevents reliable Ctrl+C.
-                let snapshot=a.shared.lock().unwrap().logs.iter().cloned().collect::<Vec<_>>().join("\r\n");
-                if snapshot!=a.debug_text{
-                    let old_lines:Vec<&str>=if a.debug_text.is_empty(){vec![]}else{a.debug_text.split("\r\n").collect()};
-                    let new_lines:Vec<&str>=if snapshot.is_empty(){vec![]}else{snapshot.split("\r\n").collect()};
-                    let max_overlap=old_lines.len().min(new_lines.len());
-                    let overlap=(0..=max_overlap).rev().find(|&n|
-                        old_lines[old_lines.len()-n..]==new_lines[..n]).unwrap_or(0);
-                    let fresh=&new_lines[overlap..];
-                    if !fresh.is_empty(){
-                        let edit=a.debug_edit;
-                        let mut scroll:SCROLLINFO=zeroed();
-                        scroll.cbSize=size_of::<SCROLLINFO>() as u32;
-                        scroll.fMask=SIF_ALL;
-                        let has_scroll=GetScrollInfo(edit,SB_VERT,&mut scroll)!=0;
-                        let at_bottom=!has_scroll ||
-                            i64::from(scroll.nPos)+i64::from(scroll.nPage)>=i64::from(scroll.nMax);
-                        let first=SendMessageW(edit,0x00ce,0,0) as isize; // EM_GETFIRSTVISIBLELINE
-                        let mut sel_start:u32=0;
-                        let mut sel_end:u32=0;
-                        SendMessageW(edit,0x00b0,(&mut sel_start as *mut u32) as usize,
-                            (&mut sel_end as *mut u32) as isize); // EM_GETSEL
-                        // A selection implies that the user is reading, not following.
-                        let follow=at_bottom && sel_start==sel_end;
-                        let prefix=if GetWindowTextLengthW(edit)>0{"\r\n"}else{""};
-                        let added=format!("{}{}",prefix,fresh.join("\r\n"));
-                        SendMessageW(edit,WM_SETREDRAW,0,0);
-                        SendMessageW(edit,0x00b1,usize::MAX,-1); // EM_SETSEL at end
-                        let wide=w(&added);
-                        SendMessageW(edit,0x00c2,0,wide.as_ptr() as isize); // EM_REPLACESEL
-                        // Restore the selection so users can copy log lines normally.
-                        if follow{
-                            SendMessageW(edit,0x00b1,usize::MAX,-1);
-                            SendMessageW(edit,0x00b7,0,0); // EM_SCROLLCARET
-                        }else{
-                            SendMessageW(edit,0x00b1,sel_start as usize,sel_end as isize);
-                            let after=SendMessageW(edit,0x00ce,0,0) as isize;
-                            SendMessageW(edit,0x00b6,0,first-after); // EM_LINESCROLL
-                        }
-                        SendMessageW(edit,WM_SETREDRAW,1,0);
-                        InvalidateRect(edit,null(),1);
-                        // Avoid an ever-growing Windows EDIT text buffer. This safety
-                        // reset is rare; regular 400-line ring-buffer rollover does not
-                        // rebuild the control.
-                        if GetWindowTextLengthW(edit)>1_500_000{
-                            SetWindowTextW(edit,w(&snapshot).as_ptr());
-                            if follow{
-                                SendMessageW(edit,0x00b1,usize::MAX,-1);
-                                SendMessageW(edit,0x00b7,0,0);
-                            }
-                        }
-                    }
-                    a.debug_text=snapshot;
+            if a.debug_edit!=0 && !a.debug_paused && IsWindowVisible(a.debug)!=0 && IsIconic(a.debug)==0{
+                // No changes to the control during selection, scrolling or copying.
+                // Resume explicitly to return to the latest messages.
+                let text=a.shared.lock().unwrap().logs.iter().cloned().collect::<Vec<_>>().join("\r\n");
+                if text!=a.debug_text {
+                    SetWindowTextW(a.debug_edit,w(&text).as_ptr());
+                    SendMessageW(a.debug_edit,0x00b1,usize::MAX,-1);
+                    SendMessageW(a.debug_edit,0x00b7,0,0);
+                    a.debug_text=text;
                 }
             }0
         },
@@ -418,7 +402,7 @@ pub(super) fn main()->Result<(),Box<dyn std::error::Error>>{
         let mut wc:WNDCLASSW=zeroed();wc.lpfnWndProc=Some(proc);wc.hInstance=instance;wc.hIcon=icon;wc.hCursor=LoadCursorW(0,IDC_ARROW);let class=w(CLASS);wc.lpszClassName=class.as_ptr();
         if RegisterClassW(&wc)==0{return Err(std::io::Error::last_os_error().into())}
         let mut dialog:WNDCLASSW=zeroed();dialog.lpfnWndProc=Some(dialog_proc);dialog.hInstance=instance;dialog.hCursor=wc.hCursor;dialog.hbrBackground=(COLOR_WINDOW+1) as HBRUSH;let dc=w("JamieJets.PSXVolantaBridge.Dialog");dialog.lpszClassName=dc.as_ptr();RegisterClassW(&dialog);
-        let mut app=Box::new(App{shared:shared.clone(),hwnd:0,tray:false,hidden:hide,badge:None,taskbar:RegisterWindowMessageW(w("TaskbarCreated").as_ptr()),font:font(15,false),big:font(23,true),settings:0,debug:0,edit:[0;6],updater:psx_updater::Checker::default(),headless:hide,update_dialog:0,update:None,debug_edit:0,debug_text:String::new(),display_cache:None,position_dirty:false});
+        let mut app=Box::new(App{shared:shared.clone(),hwnd:0,tray:false,hidden:hide,badge:None,taskbar:RegisterWindowMessageW(w("TaskbarCreated").as_ptr()),font:font(15,false),big:font(23,true),settings:0,debug:0,edit:[0;6],updater:psx_updater::Checker::default(),headless:hide,update_dialog:0,update:None,debug_edit:0,debug_paused:false,debug_text:String::new(),display_cache:None,position_dirty:false});
         let style=WS_CAPTION|WS_SYSMENU|WS_MINIMIZEBOX;let mut rect=RECT{left:0,top:0,right:510,bottom:380};AdjustWindowRectEx(&mut rect,style,0,0);
         let (x,y)=restored_position(&c,rect.right-rect.left,rect.bottom-rect.top);
         let h=CreateWindowExW(0,class.as_ptr(),w(&format!("PSX Volanta Bridge {VERSION}")).as_ptr(),style,x,y,rect.right-rect.left,rect.bottom-rect.top,0,0,instance,(&mut *app as *mut App).cast());
