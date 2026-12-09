@@ -252,6 +252,7 @@ unsafe fn debug(app:&mut App){
     if h==0{return}app.debug=h;app.shared.lock().unwrap().debug=true;
     let mut r:RECT=zeroed();GetClientRect(h,&mut r);
     app.debug_edit=child(h,"EDIT","",0,0,0,r.right,r.bottom,WS_BORDER|WS_VSCROLL|ES_MULTILINE as u32|ES_READONLY as u32|ES_AUTOVSCROLL as u32,app.font);
+    SendMessageW(app.debug_edit,0x00c5,2_000_000,0); // EM_SETLIMITTEXT
     app.debug_text.clear();ShowWindow(h,SW_SHOW);SetForegroundWindow(h);
 }
 unsafe extern "system" fn dialog_proc(h:HWND,msgid:u32,wp:WPARAM,lp:LPARAM)->LRESULT{
@@ -333,55 +334,36 @@ unsafe extern "system" fn proc(h:HWND,id:u32,wp:WPARAM,lp:LPARAM)->LRESULT{
             if a.debug_edit!=0 && IsWindowVisible(a.debug)!=0 && IsIconic(a.debug)==0{
                 let text=a.shared.lock().unwrap().logs.iter().cloned().collect::<Vec<_>>().join("\r\n");
                 if text!=a.debug_text{
-                    // Preserve manual scrolling; follow new lines only when already at the bottom.
                     let mut si:SCROLLINFO=zeroed();
-                    si.cbSize=std::mem::size_of::<SCROLLINFO>() as u32;
+                    si.cbSize=size_of::<SCROLLINFO>() as u32;
                     si.fMask=SIF_ALL;
                     let got=GetScrollInfo(a.debug_edit,SB_VERT,&mut si)!=0;
-                    let at_bottom=!got || (i64::from(si.nPos)+i64::from(si.nPage))>=i64::from(si.nMax);
-                    // While the mouse is selecting text, do not replace the buffer.
-                    // Otherwise Win32 clears the selection before Ctrl+C can copy it.
-                    { // Preserve the text selection while updating the log.
-                        let first=SendMessageW(a.debug_edit,0x00ce,0,0) as isize; // EM_GETFIRSTVISIBLELINE
-                        let mut selection_start:u32=0;
-                        let mut selection_end:u32=0;
-                        SendMessageW(a.debug_edit,0x00b0,
-                            (&mut selection_start as *mut u32) as usize,
-                            (&mut selection_end as *mut u32) as isize); // EM_GETSEL
-                        let selecting=selection_start!=selection_end;
-                        // The log retains the last 400 lines. Account for dropped lines
-                        // when restoring selection and scroll positions.
-                        let removed_chars=if text.starts_with(&a.debug_text) {0usize} else {
-                            let old_lines=a.debug_text.split("\r\n").collect::<Vec<_>>();
-                            let new_lines=text.split("\r\n").collect::<Vec<_>>();
-                            let mut dropped=old_lines.len();
-                            for i in 0..old_lines.len() {
-                                if new_lines.first()==old_lines.get(i) {
-                                    dropped=i;
-                                    break;
-                                }
+                    // If the user scrolls up, leave the displayed buffer untouched.
+                    // Replacing its contents on every timer tick resets the scrollbar.
+                    let at_bottom=!got || i64::from(si.nPos)+i64::from(si.nPage)>=i64::from(si.nMax);
+                    let mut selection_start:u32=0;
+                    let mut selection_end:u32=0;
+                    SendMessageW(a.debug_edit,0x00b0,
+                        (&mut selection_start as *mut u32) as usize,
+                        (&mut selection_end as *mut u32) as isize); // EM_GETSEL
+                    if at_bottom && selection_start==selection_end {
+                        if !a.debug_text.is_empty() && text.starts_with(&a.debug_text) {
+                            let added=&text[a.debug_text.len()..];
+                            if !added.is_empty(){
+                                // Append without rebuilding the Edit control or resetting its scroll state.
+                                SendMessageW(a.debug_edit,0x00b1,usize::MAX,-1); // EM_SETSEL
+                                SendMessageW(a.debug_edit,0x00c2,0,w(added).as_ptr() as isize); // EM_REPLACESEL
                             }
-                            old_lines.iter().take(dropped).map(|line|line.encode_utf16().count()+2).sum::<usize>()
-                        };
-                        SetWindowTextW(a.debug_edit,w(&text).as_ptr());
-                        if selecting {
-                            let start=selection_start.saturating_sub(removed_chars as u32);
-                            let end=selection_end.saturating_sub(removed_chars as u32);
-                            SendMessageW(a.debug_edit,0x00b1,start as usize,end as isize); // EM_SETSEL
-                        } else if at_bottom {
-                            SendMessageW(a.debug_edit,0x00b1,usize::MAX,-1); // EM_SETSEL
-                            SendMessageW(a.debug_edit,0x00b7,0,0); // EM_SCROLLCARET
+                        } else {
+                            // Initial load or rollover of the 400-line ring buffer.
+                            SetWindowTextW(a.debug_edit,w(&text).as_ptr());
                         }
-                        if !at_bottom || selecting {
-                            let after=SendMessageW(a.debug_edit,0x00ce,0,0) as isize;
-                            let dropped_lines=if removed_chars==0{0}else{
-                                a.debug_text.chars().take(removed_chars).filter(|ch|*ch=='\n').count()
-                            };
-                            SendMessageW(a.debug_edit,0x00b6,0,
-                                first.saturating_sub(after).saturating_sub(dropped_lines as isize)); // EM_LINESCROLL
-                        }
+                        SendMessageW(a.debug_edit,0x00b1,usize::MAX,-1);
+                        SendMessageW(a.debug_edit,0x00b7,0,0); // EM_SCROLLCARET
                         a.debug_text=text;
                     }
+                    // When scrolled up or selecting text, defer log refresh.
+                    // Scrolling back to the bottom resumes live updates.
                 }
             }0
         },
