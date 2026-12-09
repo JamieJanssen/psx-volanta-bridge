@@ -2,36 +2,46 @@
 
 **Rust Windows x64 / macOS ARM64 beta: 2.0.0-beta.13**
 
-A native Windows and macOS companion for Aerowinx PSX and Volanta. This Rust version keeps the **existing Volanta TCP/JSON protocol**, while borrowing the **Windows UI and application behavior** of [PSX Simlink Bridge v2](https://github.com/JamieJanssen/PSX-Simlink-Bridge-v2). It does not use or depend on the SimLink SDK.
+## Download latest release
 
-The historical Python v1 implementation is retained in [`v1/`](v1/) and is not part of the Rust build.
+- **Windows x64:** [PSX-Volanta-Bridge-Windows-x64.exe](https://github.com/JamieJanssen/psx-volanta-bridge/releases/latest/download/PSX-Volanta-Bridge-Windows-x64.exe)
+- **macOS Apple Silicon:** [PSX-Volanta-Bridge-macOS-arm64.zip](https://github.com/JamieJanssen/psx-volanta-bridge/releases/latest/download/PSX-Volanta-Bridge-macOS-arm64.zip)
+- [Latest GitHub release (all files)](https://github.com/JamieJanssen/psx-volanta-bridge/releases/latest)
 
-## Build
+These `latest/download` links follow the latest published GitHub release automatically. Assets must be attached to that release with the exact filenames above.
 
-Rust 1.85+ with a Windows x64 toolchain:
+## Build from source
+
+**Windows x64** (Rust 1.85+):
 
 ```powershell
+git pull
 cargo build --release
 ```
 
 Output: `target\release\PSX-Volanta-Bridge-Windows-x64.exe`.
 
+**macOS Apple Silicon** (ARM64 Rust and Xcode Command Line Tools):
+
+```bash
+git pull
+./build_macos.sh
+```
+
+Output: `target/macos/PSX Volanta Bridge.app` and `target/macos/PSX-Volanta-Bridge-macOS-arm64.zip`.
+
+
+A native Windows and macOS companion for Aerowinx PSX and Volanta. This Rust version keeps the **existing Volanta TCP/JSON protocol**, while borrowing the **Windows UI and application behavior** of [PSX Simlink Bridge v2](https://github.com/JamieJanssen/PSX-Simlink-Bridge-v2). It does not use or depend on the SimLink SDK.
+
+The historical Python v1 implementation is retained in [`v1/`](v1/) and is not part of the Rust build.
+
+## Windows details
+
 The app embeds `psx.ico` for the executable, window, and status-badged tray icon. No console is shown on Windows.
 
 ## macOS (Apple Silicon)
 
-Requires an Apple Silicon Mac, native ARM64 Rust toolchain, Xcode Command Line Tools and the repository's \`psx.icns\`.
-
-\`\`\`bash
-git pull
-chmod +x build_macos.sh
-./build_macos.sh
-\`\`\`
-
-The build produces:
-
-- \`target/macos/PSX Volanta Bridge.app\`
-- \`target/macos/PSX-Volanta-Bridge-macOS-arm64.zip\` (GitHub release asset)
+Requires an Apple Silicon Mac, native ARM64 Rust toolchain, Xcode Command Line Tools and the repository's `psx.icns`. See the **Build from source** commands above.
 
 The app uses native AppKit with a menu-bar status icon, Settings, Debug, About and Quit, including \`--headless\` support. The GUI displays registration, position, MSL/AGL, true heading, GS, engines, squawk and last landing rate. It keeps Volanta's TCP/JSON protocol; **it does not use SimLink**.
 
