@@ -1,6 +1,6 @@
 # PSX Volanta Bridge
 
-**Rust Windows x64 / macOS ARM64 beta: 2.0.0-beta.11**
+**Rust Windows x64 / macOS ARM64 beta: 2.0.0-beta.12**
 
 A native Windows and macOS companion for Aerowinx PSX and Volanta. This Rust version keeps the **existing Volanta TCP/JSON protocol**, while borrowing the **Windows UI and application behavior** of [PSX Simlink Bridge v2](https://github.com/JamieJanssen/PSX-Simlink-Bridge-v2). It does not use or depend on the SimLink SDK.
 
@@ -126,3 +126,7 @@ Outgoing POSITION_UPDATE latitude and longitude are rounded to six decimal place
 ## Windows Debug scrolling (beta.11)
 
 Windows Debug no longer replaces the whole text buffer on every timer tick. It appends lines only while the user is at the bottom, and pauses updates when the scrollbar is moved up or text is selected, preserving scroll position and allowing Ctrl+C. Moving back to the bottom resumes updates. Edit control text limit is expanded to support long logs. Flight telemetry and the existing 2 Hz Volanta transmission remain unchanged.
+
+## Windows Debug logging (beta.12)
+
+Reimplemented the Windows Debug viewer to **append only newly received log lines**. During appends, it saves/restores scroll position and text selection without rebuilding the complete control every half-second. Auto-follow occurs only when already at the bottom with no selection. Older log browsing, selecting and Ctrl+C remain available even while telemetry continues. The 400-line model ring-buffer no longer causes repeated full control resets; the display has a high emergency length cap. The Volanta protocol and 2 Hz positions are unchanged.
