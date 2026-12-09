@@ -4,6 +4,8 @@
 
 A native Windows companion for Aerowinx PSX and Volanta. This Rust version keeps the **existing Volanta TCP/JSON protocol**, while borrowing the **Windows UI and application behavior** of [PSX Simlink Bridge v2](https://github.com/JamieJanssen/PSX-Simlink-Bridge-v2). It does not use or depend on the SimLink SDK.
 
+The historical Python v1 implementation is retained in [`v1/`](v1/) and is not part of the Rust build.
+
 ## Build
 
 Rust 1.85+ with a Windows x64 toolchain:
