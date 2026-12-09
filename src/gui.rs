@@ -338,10 +338,10 @@ unsafe extern "system" fn proc(h:HWND,id:u32,wp:WPARAM,lp:LPARAM)->LRESULT{
                     si.cbSize=std::mem::size_of::<SCROLLINFO>() as u32;
                     si.fMask=SIF_ALL;
                     let got=GetScrollInfo(a.debug_edit,SB_VERT,&mut si)!=0;
-                    let at_bottom=!got || si.nPos.saturating_add(si.nPage)>=si.nMax as u32;
+                    let at_bottom=!got || (i64::from(si.nPos)+i64::from(si.nPage))>=i64::from(si.nMax);
                     // While the mouse is selecting text, do not replace the buffer.
                     // Otherwise Win32 clears the selection before Ctrl+C can copy it.
-                    if GetFocus()!=a.debug_edit || GetCapture()==0 {
+                    { // Preserve the text selection while updating the log.
                         let first=SendMessageW(a.debug_edit,0x00ce,0,0) as isize; // EM_GETFIRSTVISIBLELINE
                         let mut selection_start:u32=0;
                         let mut selection_end:u32=0;
