@@ -24,8 +24,8 @@ const TEXT: u32 = 0x00f5f3f2;
 const MUTED: u32 = 0x00a59c96;
 fn w(s:&str)->Vec<u16>{s.encode_utf16().chain(Some(0)).collect()}
 #[derive(Clone,PartialEq)]
-pub(super) struct Config {pub(super) host:String,pub(super) port:u16,pub(super) volanta_host:String,pub(super) minimized:bool,pub(super) updates:bool,pub(super) skipped:String,pub(super) x:Option<i32>,pub(super) y:Option<i32>}
-impl Default for Config {fn default()->Self{Self{host:"127.0.0.1".into(),port:10747,volanta_host:"127.0.0.1".into(),minimized:false,updates:true,skipped:String::new(),x:None,y:None}}}
+pub(super) struct Config {pub(super) host:String,pub(super) port:u16,pub(super) volanta_host:String,pub(super) auto_start_volanta:bool,pub(super) minimized:bool,pub(super) updates:bool,pub(super) skipped:String,pub(super) x:Option<i32>,pub(super) y:Option<i32>}
+impl Default for Config {fn default()->Self{Self{host:"127.0.0.1".into(),port:10747,volanta_host:"127.0.0.1".into(),auto_start_volanta:false,minimized:false,updates:true,skipped:String::new(),x:None,y:None}}}
 fn ini()->PathBuf {
     std::env::current_exe().unwrap_or_else(|_|PathBuf::from("PSX-Volanta-Bridge.exe")).with_file_name("PSX-Volanta-Bridge.ini")
 }
@@ -62,6 +62,7 @@ fn load()->Config {
                     ("psx","host") if !v.is_empty()=>c.host=v.into(),
                     ("psx","port")=>if let Ok(n)=v.parse::<u16>(){if n!=0{c.port=n}},
                     ("volanta","host"|"volanta_host") if !v.is_empty()=>c.volanta_host=v.into(),
+                    ("volanta","startautomatically")=>c.auto_start_volanta=matches!(v.to_ascii_lowercase().as_str(),"true"|"1"),
                     ("window","start_minimized")=>c.minimized=matches!(v,"true"|"1"),
                     ("updater","checkforupdates")=>c.updates=!matches!(v.to_ascii_lowercase().as_str(),"false"|"0"),
                     ("updater","skipversion")=>c.skipped=v.into(),
@@ -75,7 +76,7 @@ fn load()->Config {
     c
 }
 fn save(c:&Config)->std::io::Result<()>{
-    std::fs::write(ini(),format!("[PSX]\nhost={}\nport={}\n\n[VOLANTA]\nhost={}\n\n[Window]\nstart_minimized={}\nx={}\ny={}\n\n[Updater]\nCheckForUpdates={}\nSkipVersion={}\n",c.host,c.port,c.volanta_host,c.minimized,c.x.map(|n|n.to_string()).unwrap_or_default(),c.y.map(|n|n.to_string()).unwrap_or_default(),c.updates,c.skipped))
+    std::fs::write(ini(),format!("[PSX]\nhost={}\nport={}\n\n[VOLANTA]\nhost={}\nStartAutomatically={}\n\n[Window]\nstart_minimized={}\nx={}\ny={}\n\n[Updater]\nCheckForUpdates={}\nSkipVersion={}\n",c.host,c.port,c.volanta_host,c.auto_start_volanta,c.minimized,c.x.map(|n|n.to_string()).unwrap_or_default(),c.y.map(|n|n.to_string()).unwrap_or_default(),c.updates,c.skipped))
 }
 pub(super) type Shared=Arc<Mutex<Model>>;
 pub(super) struct Model {
@@ -96,7 +97,7 @@ pub(super) fn log(shared:&Shared,msg:String){
     if m.logs.len()>=400{m.logs.pop_front();}
     if m.debug || !msg.contains("Connection retry"){m.logs.push_back(msg);}
 }
-struct App{shared:Shared,hwnd:HWND,tray:bool,hidden:bool,badge:Option<bool>,taskbar:u32,font:HFONT,big:HFONT,settings:HWND,debug:HWND,edit:[HWND;5],updater:psx_updater::Checker,headless:bool,update_dialog:HWND,update:Option<psx_updater::Update>,debug_edit:HWND,debug_text:String,display_cache:Option<DisplaySnapshot>,position_dirty:bool}
+struct App{shared:Shared,hwnd:HWND,tray:bool,hidden:bool,badge:Option<bool>,taskbar:u32,font:HFONT,big:HFONT,settings:HWND,debug:HWND,edit:[HWND;6],updater:psx_updater::Checker,headless:bool,update_dialog:HWND,update:Option<psx_updater::Update>,debug_edit:HWND,debug_text:String,display_cache:Option<DisplaySnapshot>,position_dirty:bool}
 #[derive(PartialEq)]
 struct DisplaySnapshot {
     psx_status:String, volanta_status:String, psx:bool, connected:bool,
@@ -213,21 +214,23 @@ unsafe fn popup(app:&mut App){
 unsafe fn get_text(h:HWND)->String{let n=GetWindowTextLengthW(h);let mut b=vec![0u16;n as usize+1];let len=GetWindowTextW(h,b.as_mut_ptr(),n+1);String::from_utf16_lossy(&b[..len.max(0) as usize])}
 unsafe fn settings(app:&mut App){
     if app.settings!=0{ShowWindow(app.settings,SW_RESTORE);SetForegroundWindow(app.settings);return}
-    let h=CreateWindowExW(WS_EX_TOOLWINDOW,w("JamieJets.PSXVolantaBridge.Dialog").as_ptr(),w("Settings").as_ptr(),WS_CAPTION|WS_SYSMENU, CW_USEDEFAULT,CW_USEDEFAULT,390,345,app.hwnd,0,GetModuleHandleW(null()),null());
+    let h=CreateWindowExW(WS_EX_TOOLWINDOW,w("JamieJets.PSXVolantaBridge.Dialog").as_ptr(),w("Settings").as_ptr(),WS_CAPTION|WS_SYSMENU, CW_USEDEFAULT,CW_USEDEFAULT,390,390,app.hwnd,0,GetModuleHandleW(null()),null());
     if h==0{return}app.settings=h;
     let c=app.shared.lock().unwrap().config.clone();
     for (i,(label,value)) in [("PSX Host",c.host),("PSX Port",c.port.to_string()),("Volanta Host",c.volanta_host)].into_iter().enumerate(){
         let y=18+i as i32*37;child(h,"STATIC",label,0,15,y,140,24,0,app.font);
         app.edit[i]=child(h,"EDIT",&value,0,165,y,190,25,WS_BORDER|WS_TABSTOP|ES_AUTOHSCROLL as u32,app.font);
     }
-    app.edit[3]=child(h,"BUTTON","Start minimized",0,15,135,220,25,WS_TABSTOP|BS_AUTOCHECKBOX as u32,app.font);
+    app.edit[5]=child(h,"BUTTON","Start Volanta automatically",0,15,135,280,25,WS_TABSTOP|BS_AUTOCHECKBOX as u32,app.font);
+    SendMessageW(app.edit[5],0x00f1,c.auto_start_volanta as usize,0);
+    app.edit[3]=child(h,"BUTTON","Start minimized",0,15,169,220,25,WS_TABSTOP|BS_AUTOCHECKBOX as u32,app.font);
     SendMessageW(app.edit[3],0x00f1,c.minimized as usize,0);
-    child(h,"STATIC","Use --headless to start without a window or\r\nnotification area icon.",0,15,162,345,44,0,app.font);
-    app.edit[4]=child(h,"BUTTON","Check for updates",0,15,210,270,25,WS_TABSTOP|BS_AUTOCHECKBOX as u32,app.font);
+    child(h,"STATIC","Use --headless to start without a window or\r\nnotification area icon.",0,15,198,345,44,0,app.font);
+    app.edit[4]=child(h,"BUTTON","Check for updates",0,15,247,270,25,WS_TABSTOP|BS_AUTOCHECKBOX as u32,app.font);
     SendMessageW(app.edit[4],0x00f1,c.updates as usize,0);
-    child(h,"BUTTON","Default",DEFAULTS,15,260,90,28,WS_TABSTOP,app.font);
-    child(h,"BUTTON","Save",SAVE,175,260,80,28,WS_TABSTOP,app.font);
-    child(h,"BUTTON","Cancel",CANCEL,265,260,90,28,WS_TABSTOP,app.font);
+    child(h,"BUTTON","Default",DEFAULTS,15,300,90,28,WS_TABSTOP,app.font);
+    child(h,"BUTTON","Save",SAVE,175,300,80,28,WS_TABSTOP,app.font);
+    child(h,"BUTTON","Cancel",CANCEL,265,300,90,28,WS_TABSTOP,app.font);
     ShowWindow(h,SW_SHOW);SetForegroundWindow(h);
 }
 unsafe fn show_update(app:&mut App,u:psx_updater::Update){
@@ -265,7 +268,7 @@ unsafe extern "system" fn dialog_proc(h:HWND,msgid:u32,wp:WPARAM,lp:LPARAM)->LRE
                     let host=get_text(app.edit[0]).trim().to_string();let port=get_text(app.edit[1]).parse::<u16>();let volanta_host=get_text(app.edit[2]).trim().to_string();
                     if let Ok(port)=port{if !host.is_empty()&&!host.contains(['\r','\n'])&&!volanta_host.is_empty()&&!volanta_host.contains(['\r','\n'])&&port!=0{
                         let (skipped,x,y)={let m=app.shared.lock().unwrap();(m.config.skipped.clone(),m.config.x,m.config.y)};
-                        let c=Config{host,port,volanta_host,minimized:SendMessageW(app.edit[3],0x00f0,0,0)==1,updates:SendMessageW(app.edit[4],0x00f0,0,0)==1,skipped,x,y};
+                        let c=Config{host,port,volanta_host,auto_start_volanta:SendMessageW(app.edit[5],0x00f0,0,0)==1,minimized:SendMessageW(app.edit[3],0x00f0,0,0)==1,updates:SendMessageW(app.edit[4],0x00f0,0,0)==1,skipped,x,y};
                         match save(&c){Ok(())=>{let enabled=c.updates;app.shared.lock().unwrap().config=c;app.updater.set_enabled(enabled,update_config());if !enabled && app.update_dialog!=0{PostMessageW(app.update_dialog,WM_CLOSE,0,0);}PostMessageW(h,WM_CLOSE,0,0);},Err(e)=>msg(h,&format!("Cannot save INI: {e}"))}return 0;
                     }}msg(h,"Enter valid PSX and Volanta hosts and PSX port.");
                 },
@@ -276,6 +279,7 @@ unsafe extern "system" fn dialog_proc(h:HWND,msgid:u32,wp:WPARAM,lp:LPARAM)->LRE
                     SetWindowTextW(app.edit[2],w(&c.volanta_host).as_ptr());
                     SendMessageW(app.edit[3],0x00f1,c.minimized as usize,0);
                     SendMessageW(app.edit[4],0x00f1,c.updates as usize,0);
+                    SendMessageW(app.edit[5],0x00f1,c.auto_start_volanta as usize,0);
                 },
                 CANCEL=>{PostMessageW(h,WM_CLOSE,0,0);},_=>{}
             }0
@@ -360,7 +364,7 @@ pub(super) fn main()->Result<(),Box<dyn std::error::Error>>{
         let mut wc:WNDCLASSW=zeroed();wc.lpfnWndProc=Some(proc);wc.hInstance=instance;wc.hIcon=icon;wc.hCursor=LoadCursorW(0,IDC_ARROW);let class=w(CLASS);wc.lpszClassName=class.as_ptr();
         if RegisterClassW(&wc)==0{return Err(std::io::Error::last_os_error().into())}
         let mut dialog:WNDCLASSW=zeroed();dialog.lpfnWndProc=Some(dialog_proc);dialog.hInstance=instance;dialog.hCursor=wc.hCursor;dialog.hbrBackground=(COLOR_WINDOW+1) as HBRUSH;let dc=w("JamieJets.PSXVolantaBridge.Dialog");dialog.lpszClassName=dc.as_ptr();RegisterClassW(&dialog);
-        let mut app=Box::new(App{shared:shared.clone(),hwnd:0,tray:false,hidden:hide,badge:None,taskbar:RegisterWindowMessageW(w("TaskbarCreated").as_ptr()),font:font(15,false),big:font(23,true),settings:0,debug:0,edit:[0;5],updater:psx_updater::Checker::default(),headless:hide,update_dialog:0,update:None,debug_edit:0,debug_text:String::new(),display_cache:None,position_dirty:false});
+        let mut app=Box::new(App{shared:shared.clone(),hwnd:0,tray:false,hidden:hide,badge:None,taskbar:RegisterWindowMessageW(w("TaskbarCreated").as_ptr()),font:font(15,false),big:font(23,true),settings:0,debug:0,edit:[0;6],updater:psx_updater::Checker::default(),headless:hide,update_dialog:0,update:None,debug_edit:0,debug_text:String::new(),display_cache:None,position_dirty:false});
         let style=WS_CAPTION|WS_SYSMENU|WS_MINIMIZEBOX;let mut rect=RECT{left:0,top:0,right:510,bottom:380};AdjustWindowRectEx(&mut rect,style,0,0);
         let (x,y)=restored_position(&c,rect.right-rect.left,rect.bottom-rect.top);
         let h=CreateWindowExW(0,class.as_ptr(),w(&format!("PSX Volanta Bridge {VERSION}")).as_ptr(),style,x,y,rect.right-rect.left,rect.bottom-rect.top,0,0,instance,(&mut *app as *mut App).cast());
