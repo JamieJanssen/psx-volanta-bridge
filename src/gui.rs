@@ -332,38 +332,60 @@ unsafe extern "system" fn proc(h:HWND,id:u32,wp:WPARAM,lp:LPARAM)->LRESULT{
                 }
             }else{a.display_cache=None;}
             if a.debug_edit!=0 && IsWindowVisible(a.debug)!=0 && IsIconic(a.debug)==0{
-                let text=a.shared.lock().unwrap().logs.iter().cloned().collect::<Vec<_>>().join("\r\n");
-                if text!=a.debug_text{
-                    let mut si:SCROLLINFO=zeroed();
-                    si.cbSize=size_of::<SCROLLINFO>() as u32;
-                    si.fMask=SIF_ALL;
-                    let got=GetScrollInfo(a.debug_edit,SB_VERT,&mut si)!=0;
-                    // If the user scrolls up, leave the displayed buffer untouched.
-                    // Replacing its contents on every timer tick resets the scrollbar.
-                    let at_bottom=!got || i64::from(si.nPos)+i64::from(si.nPage)>=i64::from(si.nMax);
-                    let mut selection_start:u32=0;
-                    let mut selection_end:u32=0;
-                    SendMessageW(a.debug_edit,0x00b0,
-                        (&mut selection_start as *mut u32) as usize,
-                        (&mut selection_end as *mut u32) as isize); // EM_GETSEL
-                    if at_bottom && selection_start==selection_end {
-                        if !a.debug_text.is_empty() && text.starts_with(&a.debug_text) {
-                            let added=&text[a.debug_text.len()..];
-                            if !added.is_empty(){
-                                // Append without rebuilding the Edit control or resetting its scroll state.
-                                SendMessageW(a.debug_edit,0x00b1,usize::MAX,-1); // EM_SETSEL
-                                SendMessageW(a.debug_edit,0x00c2,0,w(added).as_ptr() as isize); // EM_REPLACESEL
-                            }
-                        } else {
-                            // Initial load or rollover of the 400-line ring buffer.
-                            SetWindowTextW(a.debug_edit,w(&text).as_ptr());
+                // Append only the new lines. Rebuilding the Edit control every tick
+                // resets the scroll position and prevents reliable Ctrl+C.
+                let snapshot=a.shared.lock().unwrap().logs.iter().cloned().collect::<Vec<_>>().join("\r\n");
+                if snapshot!=a.debug_text{
+                    let old_lines:Vec<&str>=if a.debug_text.is_empty(){vec![]}else{a.debug_text.split("\r\n").collect()};
+                    let new_lines:Vec<&str>=if snapshot.is_empty(){vec![]}else{snapshot.split("\r\n").collect()};
+                    let max_overlap=old_lines.len().min(new_lines.len());
+                    let overlap=(0..=max_overlap).rev().find(|&n|
+                        old_lines[old_lines.len()-n..]==new_lines[..n]).unwrap_or(0);
+                    let fresh=&new_lines[overlap..];
+                    if !fresh.is_empty(){
+                        let edit=a.debug_edit;
+                        let mut scroll:SCROLLINFO=zeroed();
+                        scroll.cbSize=size_of::<SCROLLINFO>() as u32;
+                        scroll.fMask=SIF_ALL;
+                        let has_scroll=GetScrollInfo(edit,SB_VERT,&mut scroll)!=0;
+                        let at_bottom=!has_scroll ||
+                            i64::from(scroll.nPos)+i64::from(scroll.nPage)>=i64::from(scroll.nMax);
+                        let first=SendMessageW(edit,0x00ce,0,0) as isize; // EM_GETFIRSTVISIBLELINE
+                        let mut sel_start:u32=0;
+                        let mut sel_end:u32=0;
+                        SendMessageW(edit,0x00b0,(&mut sel_start as *mut u32) as usize,
+                            (&mut sel_end as *mut u32) as isize); // EM_GETSEL
+                        // A selection implies that the user is reading, not following.
+                        let follow=at_bottom && sel_start==sel_end;
+                        let prefix=if GetWindowTextLengthW(edit)>0{"\r\n"}else{""};
+                        let added=format!("{}{}",prefix,fresh.join("\r\n"));
+                        SendMessageW(edit,WM_SETREDRAW,0,0);
+                        SendMessageW(edit,0x00b1,usize::MAX,-1); // EM_SETSEL at end
+                        let wide=w(&added);
+                        SendMessageW(edit,0x00c2,0,wide.as_ptr() as isize); // EM_REPLACESEL
+                        // Restore the selection so users can copy log lines normally.
+                        if follow{
+                            SendMessageW(edit,0x00b1,usize::MAX,-1);
+                            SendMessageW(edit,0x00b7,0,0); // EM_SCROLLCARET
+                        }else{
+                            SendMessageW(edit,0x00b1,sel_start as usize,sel_end as isize);
+                            let after=SendMessageW(edit,0x00ce,0,0) as isize;
+                            SendMessageW(edit,0x00b6,0,first-after); // EM_LINESCROLL
                         }
-                        SendMessageW(a.debug_edit,0x00b1,usize::MAX,-1);
-                        SendMessageW(a.debug_edit,0x00b7,0,0); // EM_SCROLLCARET
-                        a.debug_text=text;
+                        SendMessageW(edit,WM_SETREDRAW,1,0);
+                        InvalidateRect(edit,null(),1);
+                        // Avoid an ever-growing Windows EDIT text buffer. This safety
+                        // reset is rare; regular 400-line ring-buffer rollover does not
+                        // rebuild the control.
+                        if GetWindowTextLengthW(edit)>1_500_000{
+                            SetWindowTextW(edit,w(&snapshot).as_ptr());
+                            if follow{
+                                SendMessageW(edit,0x00b1,usize::MAX,-1);
+                                SendMessageW(edit,0x00b7,0,0);
+                            }
+                        }
                     }
-                    // When scrolled up or selecting text, defer log refresh.
-                    // Scrolling back to the bottom resumes live updates.
+                    a.debug_text=snapshot;
                 }
             }0
         },
