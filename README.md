@@ -1,6 +1,6 @@
 # PSX Volanta Bridge
 
-**Rust Windows x64 / macOS ARM64 beta: 2.0.0-beta.6**
+**Rust Windows x64 / macOS ARM64 beta: 2.0.0-beta.7**
 
 A native Windows and macOS companion for Aerowinx PSX and Volanta. This Rust version keeps the **existing Volanta TCP/JSON protocol**, while borrowing the **Windows UI and application behavior** of [PSX Simlink Bridge v2](https://github.com/JamieJanssen/PSX-Simlink-Bridge-v2). It does not use or depend on the SimLink SDK.
 
@@ -87,7 +87,7 @@ Retains the Python v1.0 mappings:
 - `Qi271` groundspeed; `Qi219` AGL, on-ground threshold (10 ft) and touchdown arming (above 50 ft).
 - `Qs481` engines status, `Qs118` transponder, `Qs483` wind.
 - `Qs0` registration `AIRCRAFT_UPDATE`; `Qs488` `EVENT_LANDING` touchdown-rate reporting.
-- `POSITION_UPDATE` JSON every **2 seconds**. Volanta's simulator identifier stays `msfs` for compatibility.
+- `POSITION_UPDATE` JSON every **0.5 seconds (2 Hz)**. Volanta's simulator identifier stays `msfs` for compatibility.
 - **Start Volanta automatically** is optional and disabled by default. When enabled in Settings on Windows, the bridge uses the existing registry-based launcher if Volanta is not connected. Changes take effect immediately after Save. When disabled, the bridge only connects/reconnects and never launches Volanta.
 - Reconnects to PSX and Volanta independently.
 
@@ -106,3 +106,7 @@ The new macOS port **has not yet been compiled or live-tested on macOS**. The Wi
 ## macOS connection diagnostics (beta.6)
 
 Enable Debug to inspect every outgoing `POSITION_UPDATE` with latitude/longitude/altitude/GS and incoming TCP responses from Volanta. The bridge now detects a clean close or socket read error from Volanta and reconnects instead of assuming successful socket writes prove the receiver remains connected. This does not change the message payload or Windows implementation.
+
+## Volanta position rate (beta.7)
+
+Windows and macOS now submit the latest PSX position to Volanta every **500 ms (2 Hz)** instead of every 2 seconds (0.5 Hz). The common `SEND_INTERVAL` constant controls both platforms. PSX typically provides about 5 position updates per second; the bridge uses the latest available position rather than sending all intermediate samples. RX should remain near 5 Hz and Volanta TX near 2 Hz when both connections are active. A successful TX indicates a TCP socket write, not proof Volanta has consumed the packet; macOS Debug includes additional telemetry/response diagnostics.
