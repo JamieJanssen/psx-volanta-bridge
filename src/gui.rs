@@ -16,7 +16,7 @@ const DEFAULTS: u16 = 108;
 const UPDATE_DOWNLOAD:u16=109;
 const UPDATE_LATER:u16=110;
 const UPDATE_SKIP:u16=111;
-fn update_config()->psx_updater::Config{psx_updater::Config{repository:"JamieJanssen/psx-volanta-bridge",version:env!("CARGO_PKG_VERSION"),asset:"PSX-Volanta-Bridge-Windows-x64.exe"}}
+fn update_config()->psx_updater::Config{psx_updater::Config{repository:"JamieJanssen/psx-volanta-bridge",version:env!("CARGO_PKG_VERSION"),asset:"PSX Volanta Bridge.exe"}}
 const GREEN: u32 = 0x0078c854;
 const ORANGE: u32 = 0x004ba8e7;
 const BG: u32 = 0x001c1917;
@@ -33,7 +33,7 @@ fn read_ini()->std::io::Result<String> {
     let path=ini();
     match std::fs::read_to_string(&path) {
         Err(e) if e.kind()==ErrorKind::NotFound=>{
-            for name in ["PSX-Volanta-Bridge-Windows-x64.ini","psx_volanta_bridge.ini","psx_volanta.ini"] {
+            for name in ["PSX Volanta Bridge.ini","psx_volanta_bridge.ini","psx_volanta.ini"] {
                 let legacy=path.with_file_name(name);
                 if let Ok(contents)=std::fs::read_to_string(&legacy) {
                     // Preserve existing settings even if migration fails (e.g. read-only directory).
