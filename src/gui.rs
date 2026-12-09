@@ -332,7 +332,24 @@ unsafe extern "system" fn proc(h:HWND,id:u32,wp:WPARAM,lp:LPARAM)->LRESULT{
             }else{a.display_cache=None;}
             if a.debug_edit!=0 && IsWindowVisible(a.debug)!=0 && IsIconic(a.debug)==0{
                 let text=a.shared.lock().unwrap().logs.iter().cloned().collect::<Vec<_>>().join("\r\n");
-                if text!=a.debug_text{SetWindowTextW(a.debug_edit,w(&text).as_ptr());SendMessageW(a.debug_edit,0x00b1,usize::MAX,-1);SendMessageW(a.debug_edit,0x00b7,0,0);a.debug_text=text;}
+                if text!=a.debug_text{
+                    // Preserve manual scrolling; follow new lines only when already at the bottom.
+                    let mut si:SCROLLINFO=zeroed();
+                    si.cbSize=std::mem::size_of::<SCROLLINFO>() as u32;
+                    si.fMask=SIF_ALL;
+                    let got=GetScrollInfo(a.debug_edit,SB_VERT,&mut si)!=0;
+                    let at_bottom=!got || si.nPos.saturating_add(si.nPage)>=si.nMax as u32;
+                    let first=SendMessageW(a.debug_edit,0x00ce,0,0) as isize; // EM_GETFIRSTVISIBLELINE
+                    SetWindowTextW(a.debug_edit,w(&text).as_ptr());
+                    if at_bottom {
+                        SendMessageW(a.debug_edit,0x00b1,usize::MAX,-1); // EM_SETSEL
+                        SendMessageW(a.debug_edit,0x00b7,0,0); // EM_SCROLLCARET
+                    } else {
+                        let after=SendMessageW(a.debug_edit,0x00ce,0,0) as isize;
+                        SendMessageW(a.debug_edit,0x00b6,0,first.saturating_sub(after)); // EM_LINESCROLL
+                    }
+                    a.debug_text=text;
+                }
             }0
         },
         WM_DESTROY=>{persist_position(a);if a.tray{tray(a,NIM_DELETE);}PostQuitMessage(0);0},
